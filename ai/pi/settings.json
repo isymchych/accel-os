@@ -1,8 +1,7 @@
 {
   "theme": "system",
-  "lastChangelogVersion": "1.6.0",
+  "lastChangelogVersion": "1.6.1",
   "hideThinkingBlock": true,
-  "showCacheMissNotices": true,
   "defaultProvider": "openai-codex",
   "defaultModel": "gpt-5.6-terra",
   "defaultThinkingLevel": "medium",
@@ -46,5 +45,11 @@
     "showTerminalProgress": false
   },
   "enableInstallTelemetry": false,
-  "tuiMode": "regular"
+  "tuiMode": "regular",
+  "notices": {
+    "cacheMisses": true,
+    "cacheWarming": true,
+    "compactionCosts": true,
+    "reasoningDrops": true
+  }
 }

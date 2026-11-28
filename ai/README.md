@@ -277,10 +277,17 @@ pinpoint the root cause Makes targeted fixes based on evidence
 - **More extensive testing becomes practical**, including hermetic simulations and fuzzing.
 - **AI-assisted operations**: Dedicated monitoring agents continuously examine telemetry and logs
   for anomalies.
+- As generating software becomes cheaper, designing the environments, constraints, security
+  boundaries and control mechanisms within which autonomous agents operate becomes increasingly
+  important. This makes distributed systems, operating systems, security, infrastructure and systems
+  architecture particularly relevant engineering disciplines.
 
 ### The developer's new responsibilities
 
-- Traditional focus -> AI-era focus
+Traditional focus -> AI-era focus
+
+- Implementing deterministic logic -> Governing autonomous behavior
+- Debugging execution -> Tracing autonomous decisions
 - Implement features -> Decide how features should work
 - Write code -> Define architectural constraints
 - Design database tables -> Evaluate data models and trade-offs
