@@ -17,6 +17,8 @@
   },
   "dependencies": {
     "@accel-os/shared": "workspace:*",
+    "@effect/platform-node": "4.1.4",
+    "effect": "4.1.4",
     "typebox": "catalog:"
   }
 }
