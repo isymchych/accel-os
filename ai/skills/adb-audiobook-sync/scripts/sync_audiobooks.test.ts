@@ -6,19 +6,19 @@ import test from "node:test";
 
 import {
   DEFAULT_DESTINATION,
-  discoverAudiobookFolders,
+  discoverAudiobookEntries,
   manifestsEqual,
   manifestStats,
   parseAdbPushSummary,
   parseArgs,
   posixQuote,
-  validateFolderName,
+  validateEntryName,
 } from "./sync_audiobooks.ts";
 
-test("parseArgs accepts explicit folders", () => {
-  assert.deepEqual(parseArgs(["/books", "One", "Two"]), {
+test("parseArgs accepts explicit folder and file names", () => {
+  assert.deepEqual(parseArgs(["/books", "One", "Two.mp3"]), {
     sourceDir: "/books",
-    folders: ["One", "Two"],
+    names: ["One", "Two.mp3"],
     allAudiobooks: false,
     destination: DEFAULT_DESTINATION,
     replaceExisting: false,
@@ -28,7 +28,7 @@ test("parseArgs accepts explicit folders", () => {
 test("parseArgs accepts --all-audiobooks and custom destination", () => {
   assert.deepEqual(parseArgs(["--destination", "/sdcard/Books", "--all-audiobooks", "/books"]), {
     sourceDir: "/books",
-    folders: [],
+    names: [],
     allAudiobooks: true,
     destination: "/sdcard/Books",
     replaceExisting: false,
@@ -38,7 +38,7 @@ test("parseArgs accepts --all-audiobooks and custom destination", () => {
 test("parseArgs accepts the standard --option=value form", () => {
   assert.deepEqual(parseArgs(["--destination=/sdcard/Books", "--all-audiobooks", "/books"]), {
     sourceDir: "/books",
-    folders: [],
+    names: [],
     allAudiobooks: true,
     destination: "/sdcard/Books",
     replaceExisting: false,
@@ -48,7 +48,7 @@ test("parseArgs accepts the standard --option=value form", () => {
 test("parseArgs accepts --replace-existing", () => {
   assert.deepEqual(parseArgs(["--replace-existing", "/books", "Book"]), {
     sourceDir: "/books",
-    folders: ["Book"],
+    names: ["Book"],
     allAudiobooks: false,
     destination: DEFAULT_DESTINATION,
     replaceExisting: true,
@@ -66,13 +66,22 @@ test("parseAdbPushSummary extracts stable adb summary values", () => {
       "Book/: 42 files pushed, 0 skipped. 25.4 MB/s (1064916912 bytes in 40.035s)",
     ),
     {
-      folder: "Book",
+      name: "Book",
       output: "Book/: 42 files pushed, 0 skipped. 25.4 MB/s (1064916912 bytes in 40.035s)",
       filesPushed: 42,
       bytes: 1_064_916_912,
       durationSeconds: 40.035,
     },
   );
+});
+
+test("parseAdbPushSummary accepts single-file output", () => {
+  const summary = parseAdbPushSummary(
+    "Book.mp3",
+    "Book.mp3: 1 file pushed. 1 MB/s (20 bytes in 0.002s)",
+  );
+  assert.equal(summary.filesPushed, 1);
+  assert.equal(summary.bytes, 20);
 });
 
 test("manifestsEqual compares exact relative paths and byte sizes", () => {
@@ -114,8 +123,8 @@ test("manifestStats keeps readable aggregate totals", () => {
   );
 });
 
-test("validateFolderName allows only direct child names", () => {
-  validateFolderName("Book: Part 1");
+test("validateEntryName allows only direct child names", () => {
+  validateEntryName("Book: Part 1.mp3");
   const originalExit = process.exit.bind(process);
   const originalError = console.error.bind(console);
   try {
@@ -124,7 +133,7 @@ test("validateFolderName allows only direct child names", () => {
     };
     console.error = (): void => {};
     assert.throws(() => {
-      validateFolderName("../Book");
+      validateEntryName("../Book.mp3");
     }, /process\.exit 64/u);
   } finally {
     process.exit = originalExit;
@@ -132,7 +141,7 @@ test("validateFolderName allows only direct child names", () => {
   }
 });
 
-test("discoverAudiobookFolders returns direct folders containing nested audio files", async () => {
+test("discovery finds loose audio and folders containing nested audio", async () => {
   const root = join(tmpdir(), `adb-audiobook-sync-${process.pid}-${Date.now()}`);
   await mkdir(join(root, "Book A", "Disc 1"), { recursive: true });
   await mkdir(join(root, "Book B"), { recursive: true });
@@ -140,9 +149,14 @@ test("discoverAudiobookFolders returns direct folders containing nested audio fi
   await writeFile(join(root, "Book A", "Disc 1", "chapter.MP3"), "audio");
   await writeFile(join(root, "Book B", "cover.jpg"), "image");
   await writeFile(join(root, "Movie", "video.mkv"), "video");
+  await writeFile(join(root, "Окрема книга.M4B"), "audio");
+  await writeFile(join(root, "cover.jpg"), "image");
 
   try {
-    assert.deepEqual(await discoverAudiobookFolders(root), ["Book A"]);
+    assert.deepEqual(await discoverAudiobookEntries(root), [
+      { name: "Book A", kind: "dir" },
+      { name: "Окрема книга.M4B", kind: "file" },
+    ]);
   } finally {
     await rm(root, { recursive: true, force: true });
   }

@@ -6,11 +6,13 @@ import { runCommand } from "@accel-os/shared/process";
 
 type Args = {
   sourceDir: string;
-  folders: string[];
+  names: string[];
   allAudiobooks: boolean;
   destination: string;
   replaceExisting: boolean;
 };
+
+type AudiobookEntry = { name: string; kind: "dir" | "file" };
 
 type FileStats = {
   files: number;
@@ -23,7 +25,7 @@ type ManifestEntry = {
 };
 
 type PushSummary = {
-  folder: string;
+  name: string;
   output: string;
   filesPushed: number | null;
   bytes: number | null;
@@ -38,7 +40,7 @@ type VerificationStatus =
   | "DIFF_AFTER_PUSH";
 
 type VerificationRow = {
-  folder: string;
+  name: string;
   local: FileStats;
   phone: FileStats;
   status: VerificationStatus;
@@ -50,7 +52,7 @@ type DeviceRow = {
   details: string;
 };
 
-type RemotePathState = "missing" | "dir" | "other";
+type RemotePathState = "missing" | AudiobookEntry["kind"] | "other";
 
 const AUDIO_EXTENSIONS = new Set([
   ".mp3",
@@ -66,7 +68,7 @@ const DEFAULT_DESTINATION = "/sdcard/Audiobooks";
 
 function usage(): never {
   console.error(
-    "Usage: sync_audiobooks.ts [--destination <path>] [--replace-existing] (--all-audiobooks <dir> | <dir> <folder>...)",
+    "Usage: sync_audiobooks.ts [--destination <path>] [--replace-existing] (--all-audiobooks <dir> | <dir> <folder-or-audio-file>...)",
   );
   process.exit(64);
 }
@@ -76,21 +78,21 @@ export function parseArgs(argv: string[]): Args {
   if (parsed.values.help === true) usage();
 
   if (parsed.positionals.length === 0) usage();
-  const [sourceDir, ...folders] = parsed.positionals;
+  const [sourceDir, ...names] = parsed.positionals;
   if (!sourceDir) usage();
   if (parsed.values.destination === "") usage();
-  if (parsed.values["all-audiobooks"] === true && folders.length > 0) {
-    console.error("ERR_USAGE: --all-audiobooks cannot be mixed with explicit folder names");
+  if (parsed.values["all-audiobooks"] === true && names.length > 0) {
+    console.error("ERR_USAGE: --all-audiobooks cannot be mixed with explicit entry names");
     process.exit(64);
   }
-  if (parsed.values["all-audiobooks"] !== true && folders.length === 0) {
-    console.error("ERR_USAGE: expected folder names or --all-audiobooks");
+  if (parsed.values["all-audiobooks"] !== true && names.length === 0) {
+    console.error("ERR_USAGE: expected folder or audio file names, or --all-audiobooks");
     process.exit(64);
   }
 
   return {
     sourceDir,
-    folders,
+    names,
     allAudiobooks: parsed.values["all-audiobooks"] === true,
     destination: parsed.values.destination ?? DEFAULT_DESTINATION,
     replaceExisting: parsed.values["replace-existing"] === true,
@@ -119,12 +121,12 @@ export function posixQuote(value: string): string {
   return `'${value.replaceAll("'", "'\\''")}'`;
 }
 
-export function parseAdbPushSummary(folder: string, output: string): PushSummary {
+export function parseAdbPushSummary(name: string, output: string): PushSummary {
   const match = output.match(
-    /:\s*(\d+) files pushed,\s*\d+ skipped\.\s*[^(]*\((\d+) bytes in ([0-9.]+)s\)/u,
+    /:\s*(\d+) files? pushed(?:,\s*\d+ skipped)?\.\s*[^(]*\((\d+) bytes in ([0-9.]+)s\)/u,
   );
   return {
-    folder,
+    name,
     output,
     filesPushed: match?.[1] === undefined ? null : Number(match[1]),
     bytes: match?.[2] === undefined ? null : Number(match[2]),
@@ -132,16 +134,16 @@ export function parseAdbPushSummary(folder: string, output: string): PushSummary
   };
 }
 
-export function validateFolderName(folder: string): void {
+export function validateEntryName(name: string): void {
   if (
-    folder.length === 0 ||
-    folder === "." ||
-    folder === ".." ||
-    folder.includes("/") ||
-    folder.includes("\\") ||
-    folder.includes("\0")
+    name.length === 0 ||
+    name === "." ||
+    name === ".." ||
+    name.includes("/") ||
+    name.includes("\\") ||
+    name.includes("\0")
   ) {
-    console.error(`ERR_UNSAFE_FOLDER_NAME: expected direct child folder name: ${folder}`);
+    console.error(`ERR_UNSAFE_ENTRY_NAME: expected direct child name: ${name}`);
     process.exit(64);
   }
 }
@@ -163,16 +165,17 @@ export function manifestsEqual(left: ManifestEntry[], right: ManifestEntry[]): b
   });
 }
 
-export async function discoverAudiobookFolders(sourceDir: string): Promise<string[]> {
-  const entries = await readdir(sourceDir, { withFileTypes: true });
-  const folders: string[] = [];
-
-  for (const entry of entries) {
-    if (!entry.isDirectory()) continue;
-    if (await containsAudioFile(join(sourceDir, entry.name))) folders.push(entry.name);
+export async function discoverAudiobookEntries(sourceDir: string): Promise<AudiobookEntry[]> {
+  const audiobooks: AudiobookEntry[] = [];
+  for (const entry of await readdir(sourceDir, { withFileTypes: true })) {
+    if (entry.isFile() && isAudioFileName(entry.name)) {
+      audiobooks.push({ name: entry.name, kind: "file" });
+    } else if (entry.isDirectory() && (await containsAudioFile(join(sourceDir, entry.name)))) {
+      audiobooks.push({ name: entry.name, kind: "dir" });
+    }
   }
 
-  return folders.sort((left, right) => left.localeCompare(right));
+  return audiobooks.sort((left, right) => left.name.localeCompare(right.name));
 }
 
 async function containsAudioFile(dir: string): Promise<boolean> {
@@ -183,35 +186,40 @@ async function containsAudioFile(dir: string): Promise<boolean> {
       if (await containsAudioFile(fullPath)) return true;
       continue;
     }
-    if (entry.isFile() && AUDIO_EXTENSIONS.has(extensionOf(entry.name))) return true;
+    if (entry.isFile() && isAudioFileName(entry.name)) return true;
   }
   return false;
 }
 
-function extensionOf(fileName: string): string {
+function isAudioFileName(fileName: string): boolean {
   const dotIndex = fileName.lastIndexOf(".");
-  if (dotIndex < 0) return "";
-  return fileName.slice(dotIndex).toLowerCase();
+  return dotIndex >= 0 && AUDIO_EXTENSIONS.has(fileName.slice(dotIndex).toLowerCase());
 }
 
-async function localManifest(dir: string): Promise<ManifestEntry[]> {
+async function localManifest(sourceDir: string, entry: AudiobookEntry): Promise<ManifestEntry[]> {
+  const path = join(sourceDir, entry.name);
+  if (entry.kind === "file") return [{ path: entry.name, bytes: (await stat(path)).size }];
+
   const manifest: ManifestEntry[] = [];
 
   async function walk(current: string): Promise<void> {
     const entries = await readdir(current, { withFileTypes: true });
-    for (const entry of entries) {
-      const fullPath = join(current, entry.name);
-      if (entry.isDirectory()) {
+    for (const child of entries) {
+      const fullPath = join(current, child.name);
+      if (child.isDirectory()) {
         await walk(fullPath);
         continue;
       }
-      if (!entry.isFile()) continue;
+      if (!child.isFile()) continue;
       const fileStat = await stat(fullPath);
-      manifest.push({ path: normalizeRelativePath(relative(dir, fullPath)), bytes: fileStat.size });
+      manifest.push({
+        path: normalizeRelativePath(relative(path, fullPath)),
+        bytes: fileStat.size,
+      });
     }
   }
 
-  await walk(dir);
+  await walk(path);
   return sortManifest(manifest);
 }
 
@@ -277,70 +285,63 @@ async function prepareDestination(serial: string, destination: string): Promise<
   await adbShell(serial, `mkdir -p ${posixQuote(destination)}`);
 }
 
-function remoteFolderPath(destination: string, folder: string): string {
-  return `${destination.replace(/\/+$/u, "")}/${folder}`;
+function remoteEntryPath(destination: string, name: string): string {
+  return `${destination.replace(/\/+$/u, "")}/${name}`;
 }
 
 async function remotePathState(
   serial: string,
   destination: string,
-  folder: string,
+  name: string,
 ): Promise<RemotePathState> {
-  const quotedPath = posixQuote(remoteFolderPath(destination, folder));
+  const path = remoteEntryPath(destination, name);
+  const quotedPath = posixQuote(path);
   const state = await adbShell(
     serial,
-    `if [ -d ${quotedPath} ]; then echo dir; elif [ -e ${quotedPath} ]; then echo other; else echo missing; fi`,
+    `if [ -d ${quotedPath} ]; then echo dir; elif [ -f ${quotedPath} ]; then echo file; elif [ -e ${quotedPath} ]; then echo other; else echo missing; fi`,
   );
-  if (state !== "missing" && state !== "dir" && state !== "other") {
-    console.error(
-      `ERR_REMOTE_STATE: unexpected state for ${remoteFolderPath(destination, folder)}: ${state}`,
-    );
+  if (state !== "missing" && state !== "dir" && state !== "file" && state !== "other") {
+    console.error(`ERR_REMOTE_STATE: unexpected state for ${path}: ${state}`);
     process.exit(1);
   }
   return state;
 }
 
-async function removeRemotePath(
-  serial: string,
-  destination: string,
-  folder: string,
-): Promise<void> {
-  await adbShell(serial, `rm -rf ${posixQuote(remoteFolderPath(destination, folder))}`);
-}
-
-async function pushFolder(
+async function pushEntry(
   serial: string,
   sourceDir: string,
-  folder: string,
+  name: string,
   destination: string,
 ): Promise<PushSummary> {
-  const localFolder = join(sourceDir, folder);
-  const folderStat = await stat(localFolder);
-  if (!folderStat.isDirectory()) {
-    console.error(`ERR_LOCAL_FOLDER: not a directory: ${localFolder}`);
-    process.exit(66);
-  }
-
+  const localPath = join(sourceDir, name);
   const result = await runCommand("adb", [
     "-s",
     serial,
     "push",
-    localFolder,
+    localPath,
     `${destination.replace(/\/+$/u, "")}/`,
   ]);
   const output = [result.stdout, result.stderr].filter(Boolean).join("\n");
   if (!result.success)
-    failCommand(`adb -s ${serial} push ${localFolder}`, result.stdout, result.stderr, result.code);
-  return parseAdbPushSummary(folder, output);
+    failCommand(`adb -s ${serial} push ${localPath}`, result.stdout, result.stderr, result.code);
+  return parseAdbPushSummary(name, output);
 }
 
 async function phoneManifest(
   serial: string,
   destination: string,
-  folder: string,
+  entry: AudiobookEntry,
 ): Promise<ManifestEntry[]> {
-  const phonePath = remoteFolderPath(destination, folder);
+  const phonePath = remoteEntryPath(destination, entry.name);
   const quotedPath = posixQuote(phonePath);
+  if (entry.kind === "file") {
+    const size = await adbShell(
+      serial,
+      `if [ -f ${quotedPath} ]; then stat -c '%s' ${quotedPath}; fi`,
+    );
+    if (size === "") return [];
+    return [{ path: entry.name, bytes: parsePhoneBytes(size) }];
+  }
   const output = await adbShell(
     serial,
     `cd ${quotedPath} && find . -type f -exec stat -c '%n\t%s' {} \\;`,
@@ -354,27 +355,21 @@ async function phoneManifest(
         process.exit(1);
       }
       const rawPath = line.slice(0, tabIndex);
-      const bytes = Number(line.slice(tabIndex + 1));
-      if (!Number.isSafeInteger(bytes) || bytes < 0) {
-        console.error(`ERR_PHONE_MANIFEST: invalid byte count: ${line}`);
-        process.exit(1);
-      }
-      return { path: rawPath.replace(/^\.\//u, ""), bytes };
+      return {
+        path: rawPath.replace(/^\.\//u, ""),
+        bytes: parsePhoneBytes(line.slice(tabIndex + 1)),
+      };
     }),
   );
 }
 
-async function verifyFolder(
-  serial: string,
-  sourceDir: string,
-  folder: string,
-  destination: string,
-  successStatus: VerificationStatus,
-): Promise<VerificationRow> {
-  const local = await localManifest(join(sourceDir, folder));
-  const phone = await phoneManifest(serial, destination, folder);
-  const status = manifestsEqual(local, phone) ? successStatus : "DIFF_AFTER_PUSH";
-  return { folder, local: manifestStats(local), phone: manifestStats(phone), status };
+function parsePhoneBytes(value: string): number {
+  const bytes = Number(value);
+  if (!/^\d+$/u.test(value) || !Number.isSafeInteger(bytes)) {
+    console.error(`ERR_PHONE_MANIFEST: invalid byte count: ${value}`);
+    process.exit(1);
+  }
+  return bytes;
 }
 
 function printPushSummaries(summaries: PushSummary[]): void {
@@ -388,16 +383,16 @@ function printPushSummaries(summaries: PushSummary[]): void {
     const bytes = summary.bytes === null ? "unknown bytes" : `${summary.bytes} bytes`;
     const duration =
       summary.durationSeconds === null ? "unknown duration" : `${summary.durationSeconds}s`;
-    console.log(`${summary.folder}\t${files}\t${bytes}\t${duration}`);
+    console.log(`${summary.name}\t${files}\t${bytes}\t${duration}`);
   }
 }
 
 function printVerification(rows: VerificationRow[]): void {
   console.log("\n== VERIFY ==");
-  console.log("folder\tfiles_local\tfiles_phone\tbytes_local\tbytes_phone\tstatus");
+  console.log("entry\tfiles_local\tfiles_phone\tbytes_local\tbytes_phone\tstatus");
   for (const row of rows) {
     console.log(
-      `${row.folder}\t${row.local.files}\t${row.phone.files}\t${row.local.bytes}\t${row.phone.bytes}\t${row.status}`,
+      `${row.name}\t${row.local.files}\t${row.phone.files}\t${row.local.bytes}\t${row.phone.bytes}\t${row.status}`,
     );
   }
 }
@@ -409,107 +404,79 @@ function failCommand(command: string, stdout: string, stderr: string, code: numb
   process.exit(1);
 }
 
-async function resolveFolders(args: Args): Promise<string[]> {
-  if (!args.allAudiobooks) return args.folders;
-  const folders = await discoverAudiobookFolders(args.sourceDir);
-  if (folders.length === 0) {
-    console.error(`ERR_EMPTY_TRANSFER_SET: no audiobook folders found in ${args.sourceDir}`);
-    process.exit(67);
-  }
-  return folders;
-}
-
-async function handlePresentFolder(
-  serial: string,
-  sourceDir: string,
-  folder: string,
-  destination: string,
-  replaceExisting: boolean,
-  pushSummaries: PushSummary[],
-): Promise<VerificationRow> {
-  const local = await localManifest(join(sourceDir, folder));
-  const phone = await phoneManifest(serial, destination, folder);
-  if (manifestsEqual(local, phone)) {
-    return {
-      folder,
-      local: manifestStats(local),
-      phone: manifestStats(phone),
-      status: "OK_ALREADY_PRESENT",
-    };
-  }
-
-  if (!replaceExisting) {
-    return {
-      folder,
-      local: manifestStats(local),
-      phone: manifestStats(phone),
-      status: "DIFF_PRESENT",
-    };
-  }
-
-  await removeRemotePath(serial, destination, folder);
-  pushSummaries.push(await pushFolder(serial, sourceDir, folder, destination));
-  return verifyFolder(serial, sourceDir, folder, destination, "OK_REPLACED");
-}
-
-async function syncFolder(
-  serial: string,
-  sourceDir: string,
-  folder: string,
-  destination: string,
-  replaceExisting: boolean,
-  pushSummaries: PushSummary[],
-): Promise<VerificationRow> {
-  const state = await remotePathState(serial, destination, folder);
-  if (state === "missing") {
-    pushSummaries.push(await pushFolder(serial, sourceDir, folder, destination));
-    return verifyFolder(serial, sourceDir, folder, destination, "OK_PUSHED");
-  }
-  if (state === "dir") {
-    return handlePresentFolder(
-      serial,
-      sourceDir,
-      folder,
-      destination,
-      replaceExisting,
-      pushSummaries,
+async function resolveEntries(args: Args): Promise<AudiobookEntry[]> {
+  if (!args.allAudiobooks) {
+    return Promise.all(
+      args.names.map(async (name): Promise<AudiobookEntry> => {
+        validateEntryName(name);
+        const path = join(args.sourceDir, name);
+        const info = await stat(path);
+        if (info.isDirectory()) return { name, kind: "dir" };
+        if (info.isFile() && isAudioFileName(name)) return { name, kind: "file" };
+        console.error(`ERR_LOCAL_ENTRY: expected a folder or supported audio file: ${path}`);
+        return process.exit(66);
+      }),
     );
   }
 
-  if (!replaceExisting) {
-    const local = await localManifest(join(sourceDir, folder));
-    return {
-      folder,
-      local: manifestStats(local),
-      phone: { files: 0, bytes: 0 },
-      status: "DIFF_PRESENT",
-    };
+  const entries = await discoverAudiobookEntries(args.sourceDir);
+  if (entries.length === 0) {
+    console.error(`ERR_EMPTY_TRANSFER_SET: no audiobook entries found in ${args.sourceDir}`);
+    process.exit(67);
+  }
+  for (const { name } of entries) validateEntryName(name);
+  return entries;
+}
+
+async function syncEntry(
+  serial: string,
+  sourceDir: string,
+  entry: AudiobookEntry,
+  destination: string,
+  replaceExisting: boolean,
+  pushSummaries: PushSummary[],
+): Promise<VerificationRow> {
+  const { name, kind } = entry;
+  const local = await localManifest(sourceDir, entry);
+  const localStats = manifestStats(local);
+  const state = await remotePathState(serial, destination, name);
+  if (state !== "missing") {
+    const phone = state === kind ? await phoneManifest(serial, destination, entry) : [];
+    const phoneStats = manifestStats(phone);
+    if (state === kind && manifestsEqual(local, phone)) {
+      return { name, local: localStats, phone: phoneStats, status: "OK_ALREADY_PRESENT" };
+    }
+    if (!replaceExisting) {
+      return { name, local: localStats, phone: phoneStats, status: "DIFF_PRESENT" };
+    }
+    await adbShell(serial, `rm -rf ${posixQuote(remoteEntryPath(destination, name))}`);
   }
 
-  await removeRemotePath(serial, destination, folder);
-  pushSummaries.push(await pushFolder(serial, sourceDir, folder, destination));
-  return verifyFolder(serial, sourceDir, folder, destination, "OK_REPLACED");
+  pushSummaries.push(await pushEntry(serial, sourceDir, name, destination));
+  const phone = await phoneManifest(serial, destination, entry);
+  const successStatus = state === "missing" ? "OK_PUSHED" : "OK_REPLACED";
+  const status = manifestsEqual(local, phone) ? successStatus : "DIFF_AFTER_PUSH";
+  return { name, local: localStats, phone: manifestStats(phone), status };
 }
 
 async function main(): Promise<void> {
   const args = parseArgs(process.argv.slice(2));
-  const folders = await resolveFolders(args);
-  for (const folder of folders) validateFolderName(folder);
+  const entries = await resolveEntries(args);
 
-  console.log("selected folders");
-  for (const folder of folders) console.log(`- ${folder}`);
+  console.log("selected audiobook entries");
+  for (const { name } of entries) console.log(`- ${name}`);
 
   const serial = await resolveAdbSerial();
   await prepareDestination(serial, args.destination);
 
   const pushSummaries: PushSummary[] = [];
   const verificationRows: VerificationRow[] = [];
-  for (const folder of folders) {
+  for (const entry of entries) {
     verificationRows.push(
-      await syncFolder(
+      await syncEntry(
         serial,
         args.sourceDir,
-        folder,
+        entry,
         args.destination,
         args.replaceExisting,
         pushSummaries,

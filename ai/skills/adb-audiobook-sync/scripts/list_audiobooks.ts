@@ -1,6 +1,6 @@
 import { parseArgs as parseNodeArgs } from "node:util";
 
-import { discoverAudiobookFolders } from "./sync_audiobooks.ts";
+import { discoverAudiobookEntries } from "./sync_audiobooks.ts";
 
 type Args = {
   dir: string;
@@ -37,10 +37,12 @@ function parseCliArgs(args: string[]) {
 }
 
 const args = parseArgs(process.argv.slice(2));
-const folders = await discoverAudiobookFolders(args.dir);
+const entries = await discoverAudiobookEntries(args.dir);
 
 if (args.json) {
-  console.log(JSON.stringify({ dir: args.dir, folders }, null, 2));
+  const folders = entries.filter(({ kind }) => kind === "dir").map(({ name }) => name);
+  const files = entries.filter(({ kind }) => kind === "file").map(({ name }) => name);
+  console.log(JSON.stringify({ dir: args.dir, folders, files }, null, 2));
 } else {
-  for (const folder of folders) console.log(folder);
+  for (const { name } of entries) console.log(name);
 }

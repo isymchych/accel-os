@@ -19,7 +19,7 @@
   "dependencies": {
     "@accel-os/shared": "workspace:*",
     "@effect/platform-node": "4.1.4",
-    "@mermaid-js/tiny": "^12.3.0",
+    "@mermaid-js/tiny": "^12.4.0",
     "dompurify": "^3.5.0",
     "effect": "4.1.4",
     "marked": "^18.3.0"
