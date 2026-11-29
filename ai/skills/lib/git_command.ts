@@ -1,27 +1,17 @@
-import { runCommand } from "@accel-os/shared/process";
+import type { Effect } from "effect";
+import type { ChildProcessSpawner } from "effect/process";
 
-export type GitCommandResult = {
-  code: number;
-  stdout: string;
-  stderr: string;
-  success: boolean;
-};
+import { runCommand } from "./process.ts";
+import type { CommandError, CommandResult } from "./process.ts";
 
-export type RunGitOptions = {
-  stdin?: string | null;
-};
-
-export async function runGit(
-  args: string[],
-  options: RunGitOptions = {},
-): Promise<GitCommandResult> {
-  const stdin = options.stdin === undefined ? {} : { stdin: options.stdin };
+export function runGit(
+  args: readonly string[],
+  options: { stdin?: string } = {},
+): Effect.Effect<CommandResult, CommandError, ChildProcessSpawner.ChildProcessSpawner> {
   return runCommand("git", ["--no-pager", ...args], {
-    env: {
-      ...process.env,
-      LC_ALL: "C",
-      GIT_PAGER: "cat",
-    },
-    ...stdin,
+    // Git hooks and SSH can open /dev/tty even when stdio is piped.
+    detached: false,
+    env: { LC_ALL: "C", GIT_PAGER: "cat" },
+    ...options,
   });
 }

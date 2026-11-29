@@ -1,5 +1,8 @@
-import { runGit } from "../../lib/git_command.ts";
-import { parseReviewMode, type ReviewMode } from "./review_mode.ts";
+import { Console, Effect } from "effect";
+import { Command } from "effect/cli";
+
+import { runMain, withUsageDiagnostic } from "../../lib/cli.ts";
+import { reviewCommand, runReviewDiff } from "./review_mode.ts";
 
 type BoundaryFinding = {
   file: string;
@@ -8,52 +11,34 @@ type BoundaryFinding = {
   line: string;
 };
 
-const selectedMode = parseReviewMode(process.argv.slice(2));
-const diffArgs = getDiffArgs(selectedMode);
-const result = await runGit(diffArgs);
+const command = reviewCommand(
+  "collect-boundary-diff.ts",
+  Effect.fnUntraced(function* (mode) {
+    const diff = yield* runReviewDiff(mode, ["--unified=0"]);
+    if (diff === "") {
+      yield* Console.log("No diff.");
+      return;
+    }
 
-if (!result.success) {
-  const errorText = result.stderr || result.stdout || `git exited with status ${result.code}`;
-  if (/not a git repository/iu.test(errorText)) {
-    console.error(`ERR_NOT_REPO: ${errorText}`);
-    process.exit(65);
-  }
-  console.error(`ERR_GIT: ${errorText}`);
-  process.exit(66);
-}
+    const findings = collectBoundaryFindings(diff);
+    if (findings.length === 0) {
+      yield* Console.log("No boundary-level interface changes detected.");
+      return;
+    }
 
-if (result.stdout === "") {
-  console.log("No diff.");
-  process.exit(0);
-}
+    yield* Console.log("Boundary changes:");
+    for (const [file, entries] of Map.groupBy(findings, (finding) => finding.file)) {
+      yield* Console.log(`\n${file}`);
+      for (const entry of entries) {
+        const marker = entry.change === "added" ? "+" : "-";
+        yield* Console.log(`  ${marker} [${entry.kind}] ${entry.line}`);
+      }
+    }
+  }),
+).pipe(Command.withDescription("Summarize boundary-level interface changes in a Git diff"));
 
-const boundaryFindings = collectBoundaryFindings(result.stdout);
-if (boundaryFindings.length === 0) {
-  console.log("No boundary-level interface changes detected.");
-  process.exit(0);
-}
-
-const grouped = new Map<string, BoundaryFinding[]>();
-for (const finding of boundaryFindings) {
-  const entries = grouped.get(finding.file) ?? [];
-  entries.push(finding);
-  grouped.set(finding.file, entries);
-}
-
-console.log("Boundary changes:");
-for (const [file, entries] of grouped.entries()) {
-  console.log(`\n${file}`);
-  for (const entry of entries) {
-    const marker = entry.change === "added" ? "+" : "-";
-    console.log(`  ${marker} [${entry.kind}] ${entry.line}`);
-  }
-}
-
-function getDiffArgs(requestedMode: ReviewMode): string[] {
-  const shared = ["diff", "--no-color", "--no-ext-diff", "--unified=0"];
-  if (requestedMode.kind === "workspace") return [...shared, "HEAD"];
-  if (requestedMode.kind === "staged") return [...shared, "--staged"];
-  return [...shared, `${requestedMode.baseRef}...HEAD`];
+if (import.meta.main) {
+  runMain(Command.run(command, { version: "unversioned" }).pipe(withUsageDiagnostic));
 }
 
 function collectBoundaryFindings(diffText: string): BoundaryFinding[] {

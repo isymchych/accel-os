@@ -1,10 +1,8 @@
-import { parseArgs as parseNodeArgs } from "node:util";
+import { Clock, Console, Effect, Schema } from "effect";
+import { Command, Flag } from "effect/cli";
 
-import { parseJsonWithSchema } from "@accel-os/shared/json";
-import { runCommand } from "@accel-os/shared/process";
-import { Type, type Static } from "typebox";
-
-type Mode = "dry-run" | "delete";
+import { CliFailure, runMain } from "../../lib/cli.ts";
+import { runCommand } from "../../lib/process.ts";
 
 type Candidate = {
   branch: string;
@@ -17,78 +15,63 @@ type Skipped = {
   reason: string;
 };
 
-type Args = {
-  mainBranch: string;
-  dryRun: boolean;
-  confirmDelete: string;
-};
+const nullableStringSchema = Schema.NullOr(Schema.String);
 
-const nullableStringSchema = Type.Union([Type.String(), Type.Null()]);
-
-const pageInfoSchema = Type.Object({
-  hasNextPage: Type.Boolean(),
+const pageInfoSchema = Schema.Struct({
+  hasNextPage: Schema.Boolean,
   endCursor: nullableStringSchema,
 });
 
-const refNodeSchema = Type.Object({
-  name: Type.String(),
-  target: Type.Union([
-    Type.Object({
-      committedDate: Type.Optional(nullableStringSchema),
-      pushedDate: Type.Optional(nullableStringSchema),
+const refNodeSchema = Schema.Struct({
+  name: Schema.String,
+  target: Schema.NullOr(
+    Schema.Struct({
+      committedDate: Schema.optionalKey(nullableStringSchema),
+      pushedDate: Schema.optionalKey(nullableStringSchema),
     }),
-    Type.Null(),
-  ]),
+  ),
 });
 
-const refsResponseSchema = Type.Object({
-  data: Type.Object({
-    repository: Type.Object({
-      refs: Type.Object({
-        nodes: Type.Array(refNodeSchema),
+const refsResponseSchema = Schema.Struct({
+  data: Schema.Struct({
+    repository: Schema.Struct({
+      refs: Schema.Struct({
+        nodes: Schema.Array(refNodeSchema),
         pageInfo: pageInfoSchema,
       }),
     }),
   }),
 });
 
-const pullRequestSchema = Type.Object({
-  state: Type.String(),
+const pullRequestSchema = Schema.Struct({
+  state: Schema.String,
   mergedAt: nullableStringSchema,
   closedAt: nullableStringSchema,
-  headRepositoryOwner: Type.Union([
-    Type.Object({
-      login: Type.String(),
+  headRepositoryOwner: Schema.NullOr(
+    Schema.Struct({
+      login: Schema.String,
     }),
-    Type.Null(),
-  ]),
+  ),
 });
 
-const pullRequestsResponseSchema = Type.Object({
-  data: Type.Object({
-    repository: Type.Object({
-      pullRequests: Type.Object({
-        nodes: Type.Array(pullRequestSchema),
+const pullRequestsResponseSchema = Schema.Struct({
+  data: Schema.Struct({
+    repository: Schema.Struct({
+      pullRequests: Schema.Struct({
+        nodes: Schema.Array(pullRequestSchema),
         pageInfo: pageInfoSchema,
       }),
     }),
   }),
 });
 
-type RefNode = Static<typeof refNodeSchema>;
-type PullRequest = Static<typeof pullRequestSchema>;
+type RefNode = typeof refNodeSchema.Type;
+type PullRequest = typeof pullRequestSchema.Type;
 
-type RefPage = {
-  nodes: RefNode[];
-  hasNextPage: boolean;
-  endCursor: string;
-};
-
-type PullRequestPage = {
-  nodes: PullRequest[];
-  hasNextPage: boolean;
-  endCursor: string;
-};
+const decodeRefs = Schema.decodeUnknownEffect(Schema.fromJsonString(refsResponseSchema));
+const decodePullRequests = Schema.decodeUnknownEffect(
+  Schema.fromJsonString(pullRequestsResponseSchema),
+);
 
 type BranchDecision =
   | { kind: "candidate"; candidate: Candidate }
@@ -142,75 +125,25 @@ query($owner:String!, $name:String!, $branch:String!, $cursor:String) {
 }
 `;
 
-function usage(): never {
-  console.error(
-    "Usage: prune-stale-branches.ts [--main <branch>] [--dry-run] [--confirm-delete <token>]",
-  );
-  console.error("");
-  console.error(
-    "Deletes remote branches that are not ahead of <main> and whose last push is older",
-  );
-  console.error("than 3 weeks. Always prints the full candidate list before deletion.");
-  console.error("For spr/* branches, deletes when PR is closed/merged (no staleness check).");
-  console.error(`Delete mode requires: --confirm-delete ${DELETE_CONFIRM_TOKEN}`);
-  console.error('Requires gh auth and git remote "origin".');
-  process.exit(0);
-}
-
-function parseArgs(argv: string[]): Args {
-  const parsed = parseCliArgs(argv);
-  if (parsed.values.help === true) usage();
-  if (parsed.values.main === "") fail("Missing value for --main");
-  if (parsed.values["confirm-delete"] === "") fail("Missing value for --confirm-delete");
-
-  return {
-    mainBranch: parsed.values.main ?? "main",
-    dryRun: parsed.values["dry-run"] === true,
-    confirmDelete: parsed.values["confirm-delete"] ?? "",
-  };
-}
-
-// oxlint-disable-next-line typescript/explicit-function-return-type -- Preserve Node's option-specific inferred return type.
-function parseCliArgs(args: string[]) {
-  try {
-    return parseNodeArgs({
-      args,
-      options: {
-        "confirm-delete": { type: "string" },
-        "dry-run": { type: "boolean" },
-        help: { type: "boolean", short: "h" },
-        main: { type: "string" },
-      },
-    });
-  } catch (error) {
-    return fail(error instanceof Error ? error.message : String(error));
-  }
-}
-
-function fail(message: string): never {
-  console.error(message);
-  process.exit(1);
-}
-
-async function run(
+const run = Effect.fnUntraced(function* (
   command: string,
   args: string[],
   opts: { tolerateFailure?: boolean } = {},
-): Promise<{ success: boolean; stdout: string; stderr: string; code: number }> {
-  const result = await runCommand(command, args);
-  const { stdout, stderr } = result;
+) {
+  const result = yield* runCommand(command, args);
   if (!result.success && !opts.tolerateFailure) {
-    if (stderr) console.error(stderr);
-    else if (stdout) console.error(stdout);
-    else console.error(`${command} exited with status ${result.code}`);
-    process.exit(1);
+    return yield* Effect.fail(
+      new CliFailure(
+        1,
+        result.stderr || result.stdout || `${command} exited with status ${result.code}`,
+      ),
+    );
   }
+  return result;
+});
 
-  return { success: result.success, stdout, stderr, code: result.code };
-}
-
-async function resolveRepo(): Promise<{ owner: string; name: string }> {
-  const { stdout } = await run("gh", [
+const resolveRepo = Effect.gen(function* () {
+  const { stdout } = yield* run("gh", [
     "repo",
     "view",
     "--json",
@@ -220,24 +153,22 @@ async function resolveRepo(): Promise<{ owner: string; name: string }> {
   ]);
   const [owner, name] = stdout.split("/");
   if (!owner || !name) {
-    console.error(`Unable to parse repo owner/name from: ${stdout}`);
-    process.exit(1);
+    return yield* Effect.fail(new CliFailure(1, `Unable to parse repo owner/name from: ${stdout}`));
   }
   return { owner, name };
-}
+});
 
-async function ensureMainBranchExists(mainBranch: string): Promise<void> {
-  await run("git", ["fetch", "--prune", "origin", "--quiet"]);
-  const check = await run(
+const ensureMainBranchExists = Effect.fnUntraced(function* (mainBranch: string) {
+  yield* run("git", ["fetch", "--prune", "origin", "--quiet"]);
+  const check = yield* run(
     "git",
     ["show-ref", "--verify", "--quiet", `refs/remotes/origin/${mainBranch}`],
     { tolerateFailure: true },
   );
   if (!check.success) {
-    console.error(`Main branch not found on origin: ${mainBranch}`);
-    process.exit(1);
+    yield* Effect.fail(new CliFailure(1, `Main branch not found on origin: ${mainBranch}`));
   }
-}
+});
 
 function parseDateToEpochMs(value: string): number | null {
   const timestamp = Date.parse(value);
@@ -245,22 +176,29 @@ function parseDateToEpochMs(value: string): number | null {
   return timestamp;
 }
 
-async function findSprSkipReason(owner: string, name: string, branch: string): Promise<string> {
+const findSprSkipReason = Effect.fnUntraced(function* (
+  owner: string,
+  name: string,
+  branch: string,
+) {
   const prs: PullRequest[] = [];
   let cursor = "";
 
   while (true) {
     const ghArgs = buildSprPrQueryArgs(owner, name, branch, cursor);
 
-    const response = await run("gh", ghArgs, { tolerateFailure: true });
+    const response = yield* run("gh", ghArgs, { tolerateFailure: true });
     if (!response.success) return "pr_lookup_failed";
 
-    const page = parsePullRequestPage(response.stdout);
-    if (page === null) return "pr_lookup_failed";
+    const decoded = yield* decodePullRequests(response.stdout).pipe(
+      Effect.orElseSucceed(() => null),
+    );
+    if (decoded === null) return "pr_lookup_failed";
+    const { nodes, pageInfo } = decoded.data.repository.pullRequests;
 
-    prs.push(...page.nodes);
-    if (!page.hasNextPage || page.endCursor === "") break;
-    cursor = page.endCursor;
+    prs.push(...nodes);
+    if (!pageInfo.hasNextPage || !pageInfo.endCursor) break;
+    cursor = pageInfo.endCursor;
   }
 
   const sameRepoOwnerPrs = prs.filter((pr) => (pr.headRepositoryOwner?.login ?? "") === owner);
@@ -269,7 +207,7 @@ async function findSprSkipReason(owner: string, name: string, branch: string): P
   if (sameRepoOwnerPrs.some(isOpenPullRequest)) return "spr_pr_open";
 
   return "";
-}
+});
 
 function buildSprPrQueryArgs(
   owner: string,
@@ -297,40 +235,8 @@ function isOpenPullRequest(pr: PullRequest): boolean {
   return pr.state === "OPEN" && (pr.mergedAt ?? "") === "" && (pr.closedAt ?? "") === "";
 }
 
-function parsePullRequestPage(text: string): PullRequestPage | null {
-  try {
-    const response = parseJsonWithSchema(
-      text,
-      pullRequestsResponseSchema,
-      "GitHub pull requests response",
-    );
-    const pullRequests = response.data.repository.pullRequests;
-    return {
-      nodes: pullRequests.nodes,
-      hasNextPage: pullRequests.pageInfo.hasNextPage,
-      endCursor: pullRequests.pageInfo.endCursor ?? "",
-    };
-  } catch {
-    return null;
-  }
-}
-
-function parseGraphQlResponse(text: string): RefPage | null {
-  try {
-    const response = parseJsonWithSchema(text, refsResponseSchema, "GitHub refs response");
-    const refs = response.data.repository.refs;
-    return {
-      nodes: refs.nodes,
-      hasNextPage: refs.pageInfo.hasNextPage,
-      endCursor: refs.pageInfo.endCursor ?? "",
-    };
-  } catch {
-    return null;
-  }
-}
-
-async function aheadCount(mainBranch: string, branch: string): Promise<number | null> {
-  const rev = await run(
+const aheadCount = Effect.fnUntraced(function* (mainBranch: string, branch: string) {
+  const rev = yield* run(
     "git",
     ["rev-list", "--left-right", "--count", `origin/${mainBranch}...origin/${branch}`],
     { tolerateFailure: true },
@@ -340,13 +246,9 @@ async function aheadCount(mainBranch: string, branch: string): Promise<number | 
   const ahead = Number.parseInt(parts[1] ?? "", 10);
   if (Number.isNaN(ahead)) return null;
   return ahead;
-}
+});
 
-async function fetchRefsPage(
-  owner: string,
-  name: string,
-  cursor?: string,
-): Promise<{ nodes: RefNode[]; hasNextPage: boolean; endCursor: string }> {
+const fetchRefsPage = Effect.fnUntraced(function* (owner: string, name: string, cursor: string) {
   const ghArgs = [
     "api",
     "graphql",
@@ -357,38 +259,36 @@ async function fetchRefsPage(
     "-f",
     `name=${name}`,
   ];
-  if (cursor && cursor !== "") {
+  if (cursor !== "") {
     ghArgs.push("-f", `cursor=${cursor}`);
   }
-  const response = await run("gh", ghArgs);
+  const response = yield* run("gh", ghArgs);
+  const decoded = yield* decodeRefs(response.stdout).pipe(
+    Effect.mapError((cause) => new CliFailure(1, "Failed to parse GraphQL response", { cause })),
+  );
+  return decoded.data.repository.refs;
+});
 
-  const parsed = parseGraphQlResponse(response.stdout);
-  if (parsed === null) {
-    console.error("Failed to parse GraphQL response");
-    process.exit(1);
-  }
-
-  return parsed;
-}
-
-function printCandidates(candidates: Candidate[]): void {
+const printCandidates = Effect.fnUntraced(function* (candidates: Candidate[]) {
   if (candidates.length === 0) {
-    console.log("No branches match prune criteria.");
+    yield* Console.log("No branches match prune criteria.");
     return;
   }
 
-  console.log(`Candidates to delete (${candidates.length}):`);
+  yield* Console.log(`Candidates to delete (${candidates.length}):`);
   for (const candidate of candidates) {
-    console.log(`Would delete: ${candidate.branch} (last push ${candidate.lastPush})`);
+    yield* Console.log(`Would delete: ${candidate.branch} (last push ${candidate.lastPush})`);
   }
-}
+});
 
-function printSkipped(skipped: Skipped[]): void {
+const printSkipped = Effect.fnUntraced(function* (skipped: Skipped[]) {
   if (skipped.length === 0) return;
 
-  console.log(`Skipped branches (${skipped.length}):`);
+  yield* Console.log(`Skipped branches (${skipped.length}):`);
   for (const item of skipped) {
-    console.log(`Skipped: ${item.branch} (last push ${item.lastPush}, reason ${item.reason})`);
+    yield* Console.log(
+      `Skipped: ${item.branch} (last push ${item.lastPush}, reason ${item.reason})`,
+    );
   }
 
   const counts = new Map<string, number>();
@@ -397,103 +297,151 @@ function printSkipped(skipped: Skipped[]): void {
   }
   const ordered = [...counts.entries()].sort(([a], [b]) => a.localeCompare(b));
 
-  console.log("Skip reason counts:");
+  yield* Console.log("Skip reason counts:");
   for (const [reason, count] of ordered) {
-    console.log(`${reason}: ${count}`);
+    yield* Console.log(`${reason}: ${count}`);
   }
-}
+});
 
-async function deleteBranches(candidates: Candidate[]): Promise<void> {
-  for (const candidate of candidates) {
-    await run("git", ["push", "origin", "--delete", candidate.branch]);
-  }
-}
-
-async function collectBranchDecision(
+const collectBranchDecision = Effect.fnUntraced(function* (
   node: RefNode,
   context: { owner: string; name: string; mainBranch: string; thresholdMs: number },
-): Promise<BranchDecision> {
+) {
   const branch = node.name;
   const lastPush = node.target?.pushedDate ?? node.target?.committedDate ?? "";
-  if (!branch) return { kind: "ignore" };
+  if (!branch) return { kind: "ignore" } satisfies BranchDecision;
 
   if (branch === context.mainBranch) {
-    return { kind: "skip", skipped: { branch, lastPush, reason: "main_branch" } };
+    return {
+      kind: "skip",
+      skipped: { branch, lastPush, reason: "main_branch" },
+    } satisfies BranchDecision;
   }
 
   if (branch.startsWith("spr/")) {
-    const reason = await findSprSkipReason(context.owner, context.name, branch);
+    const reason = yield* findSprSkipReason(context.owner, context.name, branch);
     if (reason !== "") {
-      return { kind: "skip", skipped: { branch, lastPush: lastPush || "unknown", reason } };
+      return {
+        kind: "skip",
+        skipped: { branch, lastPush: lastPush || "unknown", reason },
+      } satisfies BranchDecision;
     }
-    return { kind: "candidate", candidate: { branch, lastPush: lastPush || "unknown" } };
+    return {
+      kind: "candidate",
+      candidate: { branch, lastPush: lastPush || "unknown" },
+    } satisfies BranchDecision;
   }
 
-  return collectRegularBranchDecision(branch, lastPush, context.mainBranch, context.thresholdMs);
-}
+  return yield* collectRegularBranchDecision(
+    branch,
+    lastPush,
+    context.mainBranch,
+    context.thresholdMs,
+  );
+});
 
-async function collectRegularBranchDecision(
+const collectRegularBranchDecision = Effect.fnUntraced(function* (
   branch: string,
   lastPush: string,
   mainBranch: string,
   thresholdMs: number,
-): Promise<BranchDecision> {
-  if (!lastPush) return { kind: "ignore" };
+) {
+  if (!lastPush) return { kind: "ignore" } satisfies BranchDecision;
 
   const lastPushMs = parseDateToEpochMs(lastPush);
   if (lastPushMs === null)
-    return { kind: "skip", skipped: { branch, lastPush, reason: "invalid_last_push" } };
+    return {
+      kind: "skip",
+      skipped: { branch, lastPush, reason: "invalid_last_push" },
+    } satisfies BranchDecision;
   if (lastPushMs >= thresholdMs)
-    return { kind: "skip", skipped: { branch, lastPush, reason: "too_recent" } };
+    return {
+      kind: "skip",
+      skipped: { branch, lastPush, reason: "too_recent" },
+    } satisfies BranchDecision;
 
-  const ahead = await aheadCount(mainBranch, branch);
+  const ahead = yield* aheadCount(mainBranch, branch);
   if (ahead === null)
-    return { kind: "skip", skipped: { branch, lastPush, reason: "ahead_check_failed" } };
-  if (ahead !== 0) return { kind: "skip", skipped: { branch, lastPush, reason: "ahead_of_main" } };
+    return {
+      kind: "skip",
+      skipped: { branch, lastPush, reason: "ahead_check_failed" },
+    } satisfies BranchDecision;
+  if (ahead !== 0)
+    return {
+      kind: "skip",
+      skipped: { branch, lastPush, reason: "ahead_of_main" },
+    } satisfies BranchDecision;
 
-  return { kind: "candidate", candidate: { branch, lastPush } };
-}
+  return { kind: "candidate", candidate: { branch, lastPush } } satisfies BranchDecision;
+});
 
-async function main(): Promise<void> {
-  const { mainBranch, dryRun, confirmDelete } = parseArgs(process.argv.slice(2));
-  const mode: Mode = dryRun ? "dry-run" : "delete";
-  const thresholdMs = Date.now() - THREE_WEEKS_MS;
+const command = Command.make(
+  "prune-stale-branches.ts",
+  {
+    mainBranch: Flag.String("main").pipe(
+      Flag.withSchema(Schema.NonEmptyString),
+      Flag.withDefault("main"),
+    ),
+    dryRun: Flag.Boolean("dry-run").pipe(
+      Flag.withDescription("List candidates without deleting"),
+      Flag.withoutNegation,
+      Flag.withDefault(false),
+    ),
+    confirmDelete: Flag.String("confirm-delete").pipe(
+      Flag.withSchema(Schema.NonEmptyString),
+      Flag.withDescription(`Required for deletion: ${DELETE_CONFIRM_TOKEN}`),
+      Flag.withDefault(""),
+    ),
+  },
+  Effect.fnUntraced(function* ({ mainBranch, dryRun, confirmDelete }) {
+    const thresholdMs = (yield* Clock.currentTimeMillis) - THREE_WEEKS_MS;
+    const { owner, name } = yield* resolveRepo;
+    yield* ensureMainBranchExists(mainBranch);
 
-  const { owner, name } = await resolveRepo();
-  await ensureMainBranchExists(mainBranch);
+    const candidates: Candidate[] = [];
+    const skipped: Skipped[] = [];
 
-  const candidates: Candidate[] = [];
-  const skipped: Skipped[] = [];
+    let cursor = "";
+    while (true) {
+      const { nodes, pageInfo } = yield* fetchRefsPage(owner, name, cursor);
 
-  let cursor = "";
-  while (true) {
-    const page = await fetchRefsPage(owner, name, cursor);
+      for (const node of nodes) {
+        const decision = yield* collectBranchDecision(node, {
+          owner,
+          name,
+          mainBranch,
+          thresholdMs,
+        });
+        if (decision.kind === "candidate") candidates.push(decision.candidate);
+        if (decision.kind === "skip") skipped.push(decision.skipped);
+      }
 
-    for (const node of page.nodes) {
-      const decision = await collectBranchDecision(node, { owner, name, mainBranch, thresholdMs });
-      if (decision.kind === "candidate") candidates.push(decision.candidate);
-      if (decision.kind === "skip") skipped.push(decision.skipped);
+      if (!pageInfo.hasNextPage || !pageInfo.endCursor) break;
+      cursor = pageInfo.endCursor;
     }
 
-    if (!page.hasNextPage) break;
-    if (!page.endCursor) break;
-    cursor = page.endCursor;
-  }
+    yield* printCandidates(candidates);
+    yield* printSkipped(skipped);
 
-  printCandidates(candidates);
-  printSkipped(skipped);
+    if (dryRun || candidates.length === 0) return;
 
-  if (mode === "dry-run" || candidates.length === 0) return;
+    if (confirmDelete !== DELETE_CONFIRM_TOKEN) {
+      yield* Effect.fail(
+        new CliFailure(
+          1,
+          `Refusing delete without explicit confirmation token.\nRe-run with: --confirm-delete ${DELETE_CONFIRM_TOKEN}`,
+        ),
+      );
+    }
 
-  if (confirmDelete !== DELETE_CONFIRM_TOKEN) {
-    console.error("Refusing delete without explicit confirmation token.");
-    console.error(`Re-run with: --confirm-delete ${DELETE_CONFIRM_TOKEN}`);
-    process.exit(1);
-  }
+    for (const candidate of candidates) {
+      yield* run("git", ["push", "origin", "--delete", candidate.branch]);
+    }
+  }),
+).pipe(
+  Command.withDescription(
+    'List or delete stale branches not ahead of main and spr/* branches with closed/merged PRs. Requires gh auth and git remote "origin".',
+  ),
+);
 
-  await deleteBranches(candidates);
-}
-
-if (import.meta.main) {
-  await main();
-}
+if (import.meta.main) runMain(Command.run(command, { version: "unversioned" }), 1);

@@ -50,13 +50,20 @@ function commitBody(cwd: string): string {
   return content.slice(content.indexOf("\n\n") + 2);
 }
 
+test("apply_commit reports invalid invocations with the structured usage code", () => {
+  const result = run(applyScript, tmpdir(), ["amend"]);
+  assert.equal(result.status, 2);
+  assert.equal(result.stdout, "");
+  assert.equal(result.stderr, "ERR_USAGE\namend requires --expected-head <sha>\n");
+});
+
 test("apply_commit preserves exact input in verbatim mode", () => {
   const cwd = createRepository();
 
   try {
     writeFile(join(cwd, "new.txt"), "new\n");
     git(cwd, "add", "new.txt");
-    const message = `feat: preserve message\n\n  indented detail\n${"x".repeat(110)}\n`;
+    const message = `\uFEFFfeat: preserve message\n\n  indented café detail\n${"x".repeat(110)}\n`;
 
     const result = run(applyScript, cwd, ["--verbatim", "create"], message);
     assert.equal(result.status, 0, result.stderr);
@@ -102,8 +109,11 @@ test("apply_commit preserves staged changes when amending only a message", () =>
 
   try {
     const expectedHead = commitFile(cwd, "committed.txt", "committed\n", "feat: old message");
+    const originalTree = git(cwd, "rev-parse", "HEAD^{tree}");
+    writeFile(join(cwd, "committed.txt"), "edited\n");
     writeFile(join(cwd, "staged.txt"), "staged\n");
-    git(cwd, "add", "staged.txt");
+    git(cwd, "add", "committed.txt", "staged.txt");
+    const stagedDiff = gitRaw(cwd, "diff", "--cached", "--binary", "--no-ext-diff");
 
     const result = run(
       applyScript,
@@ -112,8 +122,8 @@ test("apply_commit preserves staged changes when amending only a message", () =>
       "feat: new message\n\nExplain the updated outcome.\n",
     );
     assert.equal(result.status, 0, result.stderr);
-    assert.equal(git(cwd, "diff", "--cached", "--name-only"), "staged.txt");
-    assert.equal(git(cwd, "show", "--format=", "--name-only", "HEAD"), "committed.txt");
+    assert.equal(git(cwd, "rev-parse", "HEAD^{tree}"), originalTree);
+    assert.equal(gitRaw(cwd, "diff", "--cached", "--binary", "--no-ext-diff"), stagedDiff);
     assert.equal(commitBody(cwd), "feat: new message\n\nExplain the updated outcome.\n");
   } finally {
     removeDir(cwd, { recursive: true, force: true });
@@ -126,7 +136,7 @@ test("apply_commit rejects stale or published amends unless explicitly allowed",
 
   try {
     const expectedHead = commitFile(cwd, "first.txt", "first\n", "feat: first");
-    commitFile(cwd, "second.txt", "second\n", "feat: second");
+    const currentHead = commitFile(cwd, "second.txt", "second\n", "feat: second");
     const stale = run(
       applyScript,
       cwd,
@@ -135,12 +145,11 @@ test("apply_commit rejects stale or published amends unless explicitly allowed",
     );
     assert.equal(stale.status, 67);
     assert.match(stale.stderr, /^ERR_HEAD_CHANGED\n/u);
+    assert.equal(git(cwd, "rev-parse", "HEAD"), currentHead);
 
     git(remote, "init", "--bare", "--quiet");
     git(cwd, "remote", "add", "origin", remote);
     git(cwd, "push", "--quiet", "-u", "origin", "HEAD:main");
-    const currentHead = git(cwd, "rev-parse", "HEAD");
-
     const published = run(
       applyScript,
       cwd,
@@ -149,6 +158,7 @@ test("apply_commit rejects stale or published amends unless explicitly allowed",
     );
     assert.equal(published.status, 68);
     assert.match(published.stderr, /^ERR_PUBLISHED_COMMIT\n/u);
+    assert.equal(git(cwd, "rev-parse", "HEAD"), currentHead);
 
     const allowed = run(
       applyScript,
@@ -209,6 +219,49 @@ test("apply_commit honors hooks unless --no-verify is requested", () => {
     removeDir(cwd, { recursive: true, force: true });
   }
 });
+
+test(
+  "apply_commit preserves the controlling terminal for Git hooks",
+  {
+    skip: process.platform !== "linux",
+  },
+  () => {
+    const cwd = createRepository();
+
+    try {
+      writeFile(join(cwd, "hooked.txt"), "hooked\n");
+      git(cwd, "add", "hooked.txt");
+      const hook = join(cwd, ".git", "hooks", "pre-commit");
+      writeFile(hook, "#!/bin/sh\ntrue </dev/tty\n");
+      chmod(hook, 0o755);
+      writeFile(
+        join(cwd, "message"),
+        "feat: keep the terminal\n\nExercise the hook under a PTY.\n",
+      );
+
+      // Allocate a controlling terminal without using it to feed the commit message.
+      const result = spawnSync(
+        "script",
+        ["-qec", 'exec "$TEST_NODE" "$TEST_APPLY_COMMIT" create < message', "/dev/null"],
+        {
+          cwd,
+          env: {
+            ...process.env,
+            TEST_NODE: process.execPath,
+            TEST_APPLY_COMMIT: applyScript.pathname,
+          },
+          encoding: "utf8",
+          timeout: 10_000,
+        },
+      );
+      assert.ifError(result.error);
+      assert.equal(result.status, 0, result.stdout + result.stderr);
+      assert.equal(commitBody(cwd), "feat: keep the terminal\n\nExercise the hook under a PTY.\n");
+    } finally {
+      removeDir(cwd, { recursive: true, force: true });
+    }
+  },
+);
 
 test("formatGitError preserves stderr and stdout without truncation", () => {
   const error = formatGitError(

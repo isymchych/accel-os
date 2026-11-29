@@ -290,18 +290,12 @@ importers:
 
   ai/skills:
     dependencies:
-      '@accel-os/shared':
-        specifier: workspace:*
-        version: link:../../packages/shared
       '@effect/platform-node':
         specifier: 4.1.4
         version: 4.1.4(effect@4.1.4)(redis@6.4.0)
       effect:
         specifier: 4.1.4
         version: 4.1.4
-      typebox:
-        specifier: 'catalog:'
-        version: 1.4.7
 
   dotfiles:
     devDependencies:

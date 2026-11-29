@@ -1,8 +1,8 @@
 import { Console, Effect } from "effect";
 import { Argument, Command, Flag } from "effect/cli";
 
+import { runMain } from "../../lib/cli.ts";
 import { discoverAudiobookEntries } from "./audiobooks.ts";
-import { runMain } from "./cli.ts";
 
 const command = Command.make(
   "list_audiobooks.ts",

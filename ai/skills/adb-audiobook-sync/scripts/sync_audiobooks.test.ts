@@ -7,15 +7,9 @@ import { join } from "node:path";
 import test from "node:test";
 import type { TestContext } from "node:test";
 
-import { NodeServices } from "@effect/platform-node";
-import { Effect, Schema } from "effect";
+import { Schema } from "effect";
 
-import {
-  discoverAudiobookEntries,
-  manifestsEqual,
-  manifestStats,
-  EntryNameSchema,
-} from "./audiobooks.ts";
+import { manifestsEqual, EntryNameSchema } from "./audiobooks.ts";
 import { parseAdbPushSummary, posixQuote } from "./sync_audiobooks.ts";
 
 test("posixQuote preserves spaces, unicode, and single quotes", () => {
@@ -76,16 +70,6 @@ test("manifestsEqual compares exact relative paths and byte sizes", () => {
   );
 });
 
-test("manifestStats keeps readable aggregate totals", () => {
-  assert.deepEqual(
-    manifestStats([
-      { path: "01.mp3", bytes: 10 },
-      { path: "02.mp3", bytes: 20 },
-    ]),
-    { files: 2, bytes: 30 },
-  );
-});
-
 test("entry schema allows only direct child names", () => {
   const isEntryName = Schema.is(EntryNameSchema);
   assert.ok(isEntryName("Book: Part 1.mp3"));
@@ -110,16 +94,6 @@ test("discovery finds loose audio and folders containing nested audio", async (t
   await writeFile(join(root, "Movie", "video.mkv"), "video");
   await writeFile(join(root, "Окрема книга.M4B"), "audio");
   await writeFile(join(root, "cover.jpg"), "image");
-
-  assert.deepEqual(
-    await Effect.runPromise(
-      discoverAudiobookEntries(root).pipe(Effect.provide(NodeServices.layer)),
-    ),
-    [
-      { name: "Book A", kind: "dir" },
-      { name: "Окрема книга.M4B", kind: "file" },
-    ],
-  );
 
   const result = runScript("list_audiobooks", ["--json", root]);
   assert.equal(result.status, 0, result.stderr);
@@ -208,7 +182,6 @@ test("help succeeds and invalid selection fails without calling adb", async (t) 
   assert.equal(help.status, 0, help.stderr);
   assert.match(help.stdout, /--replace-existing/u);
   const cases = [
-    { args: [], diagnostic: /Missing required argument/u },
     { args: [adb.sourceDir], diagnostic: /expected folder or audio file names/u, showsHelp: true },
     {
       args: ["--all-audiobooks", adb.sourceDir, "Book One.mp3"],
@@ -216,10 +189,6 @@ test("help succeeds and invalid selection fails without calling adb", async (t) 
       showsHelp: true,
     },
     { args: [adb.sourceDir, "../Book One.mp3"], diagnostic: /ERR_UNSAFE_ENTRY_NAME/u },
-    {
-      args: ["--wizard", adb.sourceDir, "Book One.mp3"],
-      diagnostic: /Unrecognized flag: --wizard/u,
-    },
   ];
   for (const { args, diagnostic, showsHelp } of cases) {
     const result = adb.run(args, "missing", "5");

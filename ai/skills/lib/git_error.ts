@@ -83,8 +83,6 @@ export function sanitizeGitErrorDetails(stderr: string, stdout = ""): string[] {
     .filter(Boolean);
 }
 
-export function printStructuredGitError(error: ClassifiedGitError): void {
-  console.error(error.code);
-  console.error(error.summary);
-  for (const detail of error.details) console.error(detail);
+export function renderGitError(error: ClassifiedGitError): string {
+  return [error.code, error.summary, ...error.details].join("\n");
 }

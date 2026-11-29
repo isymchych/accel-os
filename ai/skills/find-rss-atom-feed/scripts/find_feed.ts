@@ -30,26 +30,11 @@ const COMMON_ENDPOINTS = [
 ];
 
 const FEED_HINT_RE = /(rss|atom|feed|\.xml($|[?#]))/iu;
-
-function usage(): never {
-  console.error("Usage: find_feed.ts <website-or-page-url>");
-  process.exit(2);
-}
+const MAX_CONCURRENT_VALIDATIONS = 8;
 
 function normalizeInput(raw: string): URL {
   const maybeWithScheme = /^[a-z][a-z0-9+.-]*:\/\//iu.test(raw) ? raw : `https://${raw}`;
   return new URL(maybeWithScheme);
-}
-
-function uniqueUrls(values: string[]): string[] {
-  const seen = new Set<string>();
-  const out: string[] = [];
-  for (const value of values) {
-    if (seen.has(value)) continue;
-    seen.add(value);
-    out.push(value);
-  }
-  return out;
 }
 
 function pageCandidates(input: URL): string[] {
@@ -167,50 +152,35 @@ function parseSelfLink(raw: string, baseUrl: string): string | null {
   return resolveHref(baseUrl, attrs.get("href") ?? "");
 }
 
-async function fetchText(
-  url: string,
-): Promise<{ status: number; text: string; contentType: string }> {
-  const response = await fetch(url, { redirect: "follow" });
-  const contentType = response.headers.get("content-type")?.toLowerCase() ?? "";
-  const text = await response.text();
-  return { status: response.status, text, contentType };
-}
-
-async function validateCandidate(candidate: Candidate): Promise<Validation | null> {
-  try {
-    const { status, text, contentType } = await fetchText(candidate.url);
-    if (status !== 200) return null;
-    const detection = detectFeed(text);
-    if (!detection) {
-      if (
-        !(
-          contentType.includes("xml") ||
-          contentType.includes("rss") ||
-          contentType.includes("atom")
-        )
-      ) {
-        return null;
-      }
-      return null;
-    }
-    if (detection.marker === "<feed-tag" && contentType.includes("html")) {
-      return null;
-    }
-
-    const selfLink = parseSelfLink(text, candidate.url);
+const fetchText = Effect.fnUntraced(
+  function* (url: string) {
+    const response = yield* HttpClient.get(url);
+    const text = yield* response.text;
     return {
-      url: candidate.url,
-      source: candidate.source,
-      discoveredFrom: candidate.discoveredFrom,
-      status,
-      format: detection.format,
-      marker: detection.marker,
-      canonicalUrl: selfLink ?? candidate.url,
+      status: response.status,
+      text,
+      contentType: response.headers["content-type"]?.toLowerCase() ?? "",
     };
-  } catch {
+  },
+  Effect.orElseSucceed(() => null),
+);
+
+const validateCandidate = Effect.fnUntraced(function* (candidate: Candidate) {
+  const response = yield* fetchText(candidate.url);
+  if (response?.status !== 200) return null;
+  const { status, text, contentType } = response;
+  const detection = detectFeed(text);
+  if (!detection || (detection.marker === "<feed-tag" && contentType.includes("html"))) {
     return null;
   }
-}
+
+  return {
+    ...candidate,
+    status,
+    ...detection,
+    canonicalUrl: parseSelfLink(text, candidate.url) ?? candidate.url,
+  } satisfies Validation;
+});
 
 function sourceWeight(source: CandidateSource): number {
   if (source === "alternate-link") return 0;
@@ -219,81 +189,73 @@ function sourceWeight(source: CandidateSource): number {
   return 3;
 }
 
-const rawInput = process.argv.slice(2)[0];
-if (!rawInput) usage();
+const command = Command.make(
+  "find_feed.ts",
+  { rawInput: Argument.String("website-or-page-url") },
+  Effect.fnUntraced(function* ({ rawInput }) {
+    const inputUrl = yield* Effect.try({
+      try: () => normalizeInput(rawInput),
+      catch: (cause) => new CliFailure(2, `ERROR: invalid URL: ${rawInput}`, { cause }),
+    });
+    const input = inputUrl.toString();
+    const initialCandidates: Candidate[] = [{ url: input, source: "input", discoveredFrom: input }];
+    for (const pageUrl of pageCandidates(inputUrl)) {
+      const page = yield* fetchText(pageUrl);
+      if (page?.status === 200 && page.contentType.includes("html")) {
+        initialCandidates.push(...collectCandidatesFromHtml(page.text, pageUrl, inputUrl.hostname));
+      }
+    }
 
-let inputUrl: URL;
-try {
-  inputUrl = normalizeInput(rawInput);
-} catch {
-  console.error(`ERROR: invalid URL: ${rawInput}`);
-  process.exit(2);
+    const root = new URL("/", inputUrl).toString();
+    for (const endpoint of COMMON_ENDPOINTS) {
+      initialCandidates.push({
+        url: new URL(endpoint, inputUrl).toString(),
+        source: "common-endpoint",
+        discoveredFrom: root,
+      });
+    }
+
+    const candidateByUrl = new Map(initialCandidates.map((item) => [item.url, item]));
+    const validations = (yield* Effect.forEach(candidateByUrl.values(), validateCandidate, {
+      concurrency: MAX_CONCURRENT_VALIDATIONS,
+    })).filter((item) => item !== null);
+    validations.sort((a, b) => sourceWeight(a.source) - sourceWeight(b.source));
+
+    const recommended =
+      validations[0] ??
+      (yield* Effect.fail(new CliFailure(3, "ERROR: no valid RSS/Atom feed discovered")));
+
+    const result = {
+      input,
+      recommended: {
+        url: recommended.canonicalUrl,
+        format: recommended.format,
+        source: recommended.source,
+        status: recommended.status,
+        marker: recommended.marker,
+      },
+      feeds: validations.map((item) => ({
+        url: item.canonicalUrl,
+        discovered_url: item.url,
+        format: item.format,
+        source: item.source,
+        discovered_from: item.discoveredFrom,
+        status: item.status,
+        marker: item.marker,
+      })),
+    };
+    yield* Console.log(JSON.stringify(result, null, 2));
+  }),
+).pipe(Command.withDescription("Discover and validate RSS/Atom feeds for a website or page"));
+
+if (import.meta.main) {
+  runMain(
+    Command.run(command, { version: "unversioned" }).pipe(Effect.provide(FetchHttpClient.layer)),
+    2,
+  );
 }
+import { Console, Effect } from "effect";
+import { Argument, Command } from "effect/cli";
+import { FetchHttpClient, HttpClient } from "effect/http";
 
-const initialCandidates: Candidate[] = [
-  { url: inputUrl.toString(), source: "input", discoveredFrom: inputUrl.toString() },
-];
-
-const pages = pageCandidates(inputUrl);
-const targetHost = inputUrl.hostname;
-for (const pageUrl of pages) {
-  try {
-    const { status, text, contentType } = await fetchText(pageUrl);
-    if (status !== 200) continue;
-    if (!contentType.includes("html")) continue;
-    initialCandidates.push(...collectCandidatesFromHtml(text, pageUrl, targetHost));
-  } catch {
-    // Ignore fetch failures and continue with other candidate sources.
-  }
-}
-
-for (const endpoint of COMMON_ENDPOINTS) {
-  const candidateUrl = new URL(endpoint, inputUrl).toString();
-  initialCandidates.push({
-    url: candidateUrl,
-    source: "common-endpoint",
-    discoveredFrom: new URL("/", inputUrl).toString(),
-  });
-}
-
-const candidateByUrl = new Map(initialCandidates.map((item) => [item.url, item]));
-const dedupedCandidates = uniqueUrls(initialCandidates.map((item) => item.url)).flatMap((url) => {
-  const candidate = candidateByUrl.get(url);
-  return candidate === undefined ? [] : [candidate];
-});
-
-const validations = (await Promise.all(dedupedCandidates.map(validateCandidate))).filter(
-  (item): item is Validation => item !== null,
-);
-
-if (validations.length === 0) {
-  console.error("ERROR: no valid RSS/Atom feed discovered");
-  process.exit(3);
-}
-
-validations.sort((a, b) => sourceWeight(a.source) - sourceWeight(b.source));
-
-const recommended = validations[0];
-if (recommended === undefined) throw new Error("internal error: missing recommended feed");
-
-const result = {
-  input: inputUrl.toString(),
-  recommended: {
-    url: recommended.canonicalUrl,
-    format: recommended.format,
-    source: recommended.source,
-    status: recommended.status,
-    marker: recommended.marker,
-  },
-  feeds: validations.map((item) => ({
-    url: item.canonicalUrl,
-    discovered_url: item.url,
-    format: item.format,
-    source: item.source,
-    discovered_from: item.discoveredFrom,
-    status: item.status,
-    marker: item.marker,
-  })),
-};
-
-console.log(JSON.stringify(result, null, 2));
+import { CliFailure, runMain } from "../../lib/cli.ts";

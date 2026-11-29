@@ -1,13 +1,9 @@
-import { parseArgs as parseNodeArgs } from "node:util";
+import { Channel, Console, Effect, Option, Stdio, Stream } from "effect";
+import { Argument, CliError, Command, Flag } from "effect/cli";
 
-import { getErrorMessage } from "@accel-os/shared/guards";
-
-import { runGit, type GitCommandResult } from "../../lib/git_command.ts";
-import {
-  classifyGitFailure,
-  formatGitError,
-  printStructuredGitError,
-} from "../../lib/git_error.ts";
+import { CliFailure, runMain, withUsageDiagnostic } from "../../lib/cli.ts";
+import { runGit } from "../../lib/git_command.ts";
+import { classifyGitFailure, formatGitError, renderGitError } from "../../lib/git_error.ts";
 
 const BODY_LINE_MAX = 99;
 
@@ -18,73 +14,13 @@ type ApplyOptions = {
   noVerify: boolean;
   allowSubjectOnly: boolean;
   verbatim: boolean;
-  expectedHead: string | null;
+  expectedHead: string | undefined;
   allowPublished: boolean;
 };
-
-class UsageError extends Error {}
-class MessageError extends Error {}
-
-function parseOptions(args: string[]): ApplyOptions {
-  const parsed = parseCliArgs(args);
-  const [mode, ...positionals] = parsed.positionals;
-  if (mode !== "create" && mode !== "amend") throw new UsageError("expected `create` or `amend`");
-  if (positionals.length > 0) throw new UsageError(`unknown argument: ${positionals[0] ?? ""}`);
-  if (mode === "create" && parsed.values["allow-published"] === true) {
-    throw new UsageError("unknown argument: --allow-published");
-  }
-  if (mode === "create" && parsed.values["expected-head"] !== undefined) {
-    throw new UsageError("unknown argument: --expected-head");
-  }
-  if (mode === "amend" && parsed.values["expected-head"] === "") {
-    throw new UsageError("--expected-head requires a commit SHA");
-  }
-  if (mode === "amend" && !parsed.values["expected-head"]) {
-    throw new UsageError("amend requires --expected-head <sha>");
-  }
-
-  return {
-    mode,
-    noVerify: parsed.values["no-verify"] === true,
-    allowSubjectOnly: parsed.values["allow-subject-only"] === true,
-    verbatim: parsed.values.verbatim === true,
-    expectedHead: parsed.values["expected-head"] ?? null,
-    allowPublished: mode === "amend" && parsed.values["allow-published"] === true,
-  };
-}
-
-// oxlint-disable-next-line typescript/explicit-function-return-type -- Preserve Node's option-specific inferred return type.
-function parseCliArgs(args: string[]) {
-  try {
-    return parseNodeArgs({
-      args,
-      allowPositionals: true,
-      options: {
-        "allow-published": { type: "boolean" },
-        "allow-subject-only": { type: "boolean" },
-        "expected-head": { type: "string" },
-        "no-verify": { type: "boolean" },
-        verbatim: { type: "boolean" },
-      },
-    });
-  } catch (error) {
-    throw new UsageError(getErrorMessage(error));
-  }
-}
-
-async function readMessage(): Promise<string> {
-  process.stdin.setEncoding("utf8");
-  const chunks: string[] = [];
-  for await (const chunk of process.stdin) chunks.push(String(chunk));
-  const message = chunks.join("");
-  if (!message.trim()) throw new MessageError("empty commit message");
-  return message;
-}
 
 function normalizeMessage(message: string): string {
   const lines = message.trim().split(/\r?\n/u);
   const subject = lines[0]?.trim() ?? "";
-  if (!subject) throw new MessageError("empty commit subject");
 
   const bodySource = lines[1]?.trim() === "" ? lines.slice(2) : lines.slice(1);
   const bodyLines: string[] = [];
@@ -155,52 +91,53 @@ function splitLongToken(token: string, width: number): string[] {
   return chunks;
 }
 
-function validateMessage(message: string, options: ApplyOptions): void {
-  const [subject = "", ...bodyLines] = message.split(/\r?\n/u);
-  if (!subject.trim()) throw new MessageError("empty commit subject");
-  if (!options.allowSubjectOnly && !bodyLines.some((line) => line.trim())) {
-    throw new MessageError(
-      "subject-only commit message requires explicit --allow-subject-only override",
-    );
-  }
+function messageFailure(message: string): CliFailure {
+  return new CliFailure(2, renderGitError(formatGitError("ERR_MESSAGE_INVALID", message, "")));
 }
 
-function requireGit(result: GitCommandResult, context: string): string {
+const requireGit = Effect.fnUntraced(function* (args: string[], context: string) {
+  const result = yield* runGit(args);
   if (result.success) return result.stdout;
-  throw new Error(
-    `${context}: ${result.stderr || result.stdout || `git exited with status ${result.code}`}`,
+  return yield* Effect.fail(
+    new CliFailure(
+      4,
+      `ERR_INTERNAL\n${context}: ${result.stderr || result.stdout || `git exited with status ${result.code}`}`,
+    ),
   );
-}
+});
 
-async function verifyAmendSafety(options: ApplyOptions): Promise<void> {
-  const head = requireGit(await runGit(["rev-parse", "HEAD"]), "cannot read HEAD").trim();
+const verifyAmendSafety = Effect.fnUntraced(function* (options: ApplyOptions) {
+  const head = (yield* requireGit(["rev-parse", "HEAD"], "cannot read HEAD")).trim();
   if (head !== options.expectedHead) {
-    printStructuredGitError(
-      formatGitError("ERR_HEAD_CHANGED", "HEAD changed since amend confirmation", ""),
+    yield* Effect.fail(
+      new CliFailure(
+        67,
+        renderGitError(
+          formatGitError("ERR_HEAD_CHANGED", "HEAD changed since amend confirmation", ""),
+        ),
+      ),
     );
-    process.exit(67);
   }
 
-  const refs = requireGit(
-    await runGit([
-      "for-each-ref",
-      "--format=%(refname:short)",
-      `--contains=${head}`,
-      "refs/remotes",
-    ]),
+  const refs = yield* requireGit(
+    ["for-each-ref", "--format=%(refname:short)", `--contains=${head}`, "refs/remotes"],
     "cannot check HEAD publication",
   );
   if (refs.split(/\r?\n/u).some(Boolean) && !options.allowPublished) {
-    printStructuredGitError(
-      formatGitError(
-        "ERR_PUBLISHED_COMMIT",
-        "refusing to amend a published commit without --allow-published",
-        refs,
+    yield* Effect.fail(
+      new CliFailure(
+        68,
+        renderGitError(
+          formatGitError(
+            "ERR_PUBLISHED_COMMIT",
+            "refusing to amend a published commit without --allow-published",
+            refs,
+          ),
+        ),
       ),
     );
-    process.exit(68);
   }
-}
+});
 
 function buildArgs(options: ApplyOptions): string[] {
   const args = ["commit"];
@@ -210,35 +147,75 @@ function buildArgs(options: ApplyOptions): string[] {
   return args;
 }
 
-async function readHeadSha(): Promise<string> {
-  return requireGit(await runGit(["rev-parse", "HEAD"]), "cannot read resulting HEAD").trim();
-}
+const applyCommit = Effect.fnUntraced(function* (options: ApplyOptions) {
+  const stdio = yield* Stdio.Stdio;
+  const rawMessage = yield* stdio.stdin.pipe(
+    Stream.pipeThroughChannel(Channel.decodeText("utf-8", { ignoreBOM: true })),
+    Stream.mkString,
+  );
+  if (!rawMessage.trim()) yield* Effect.fail(messageFailure("empty commit message"));
+  const message = options.verbatim ? rawMessage : normalizeMessage(rawMessage);
+  const [subject = "", ...bodyLines] = message.split(/\r?\n/u);
+  if (!subject.trim()) yield* Effect.fail(messageFailure("empty commit subject"));
+  if (!options.allowSubjectOnly && !bodyLines.some((line) => line.trim())) {
+    yield* Effect.fail(
+      messageFailure("subject-only commit message requires explicit --allow-subject-only override"),
+    );
+  }
+
+  if (options.mode === "amend") yield* verifyAmendSafety(options);
+
+  const result = yield* runGit(buildArgs(options), { stdin: message });
+  if (!result.success) {
+    yield* Effect.fail(
+      new CliFailure(3, renderGitError(classifyGitFailure(result.stdout, result.stderr))),
+    );
+  }
+
+  const head = yield* requireGit(["rev-parse", "HEAD"], "cannot read resulting HEAD");
+  yield* Console.log(`OK ${head.trim()}`);
+});
+
+const command = Command.make(
+  "apply_commit.ts",
+  {
+    mode: Argument.Literals("mode", ["create", "amend"]),
+    expectedHead: Flag.String("expected-head").pipe(Flag.optional),
+    allowPublished: Flag.Boolean("allow-published").pipe(
+      Flag.withoutNegation,
+      Flag.withDefault(false),
+    ),
+    allowSubjectOnly: Flag.Boolean("allow-subject-only").pipe(
+      Flag.withoutNegation,
+      Flag.withDefault(false),
+    ),
+    noVerify: Flag.Boolean("no-verify").pipe(Flag.withoutNegation, Flag.withDefault(false)),
+    verbatim: Flag.Boolean("verbatim").pipe(Flag.withoutNegation, Flag.withDefault(false)),
+  },
+  ({ expectedHead, ...flags }) =>
+    applyCommit({ ...flags, expectedHead: Option.getOrUndefined(expectedHead) }).pipe(
+      Effect.mapError((error) =>
+        error instanceof CliFailure
+          ? error
+          : new CliFailure(4, `ERR_INTERNAL\n${error.message}`, { cause: error }),
+      ),
+    ),
+).pipe(
+  Command.withDescription("Create a commit or amend only its message using stdin"),
+  Command.validate(({ mode, expectedHead, allowPublished }) => {
+    let message: string;
+    if (mode === "create" && allowPublished) message = "unknown argument: --allow-published";
+    else if (mode === "create" && Option.isSome(expectedHead))
+      message = "unknown argument: --expected-head";
+    else if (mode === "amend" && Option.isNone(expectedHead))
+      message = "amend requires --expected-head <sha>";
+    else if (mode === "amend" && Option.contains(expectedHead, ""))
+      message = "--expected-head requires a commit SHA";
+    else return Effect.void;
+    return Effect.fail(new CliError.ValidationError({ message }));
+  }),
+);
 
 if (import.meta.main) {
-  try {
-    const options = parseOptions(process.argv.slice(2));
-    const rawMessage = await readMessage();
-    const message = options.verbatim ? rawMessage : normalizeMessage(rawMessage);
-    validateMessage(message, options);
-    if (options.mode === "amend") await verifyAmendSafety(options);
-
-    const result = await runGit(buildArgs(options), { stdin: message });
-    if (result.success) {
-      console.log(`OK ${await readHeadSha()}`);
-      process.exit(0);
-    }
-
-    printStructuredGitError(classifyGitFailure(result.stdout, result.stderr));
-    process.exit(3);
-  } catch (error) {
-    const message = getErrorMessage(error);
-    const code =
-      error instanceof UsageError
-        ? "ERR_USAGE"
-        : error instanceof MessageError
-          ? "ERR_MESSAGE_INVALID"
-          : "ERR_INTERNAL";
-    printStructuredGitError(formatGitError(code, message, ""));
-    process.exit(code === "ERR_USAGE" || code === "ERR_MESSAGE_INVALID" ? 2 : 4);
-  }
+  runMain(Command.run(command, { version: "unversioned" }).pipe(withUsageDiagnostic), 2);
 }

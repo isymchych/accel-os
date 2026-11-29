@@ -1,7 +1,8 @@
-import { readFile } from "node:fs/promises";
+import { Console, Effect, FileSystem } from "effect";
+import { Command } from "effect/cli";
 
-import { runGit } from "../../lib/git_command.ts";
-import { parseReviewMode, type ReviewMode } from "./review_mode.ts";
+import { runMain, withUsageDiagnostic } from "../../lib/cli.ts";
+import { reviewCommand, runReviewDiff } from "./review_mode.ts";
 
 type Finding = {
   file: string;
@@ -10,76 +11,47 @@ type Finding = {
   delegateCall: string;
 };
 
-const selectedMode = parseReviewMode(process.argv.slice(2));
-const files = await getChangedFiles(selectedMode);
-
-if (files.length === 0) {
-  console.log("No changed files.");
-  process.exit(0);
-}
-
-const candidateFiles = files.filter(
-  (file) =>
-    file.endsWith(".ts") ||
-    file.endsWith(".tsx") ||
-    file.endsWith(".js") ||
-    file.endsWith(".jsx") ||
-    file.endsWith(".rs"),
-);
-
-const detectedFindings: Finding[] = [];
-for (const file of candidateFiles) {
-  const fileFindings = await scanFile(file);
-  detectedFindings.push(...fileFindings);
-}
-
-if (detectedFindings.length === 0) {
-  console.log("No likely pass-through wrappers found in changed files.");
-  process.exit(0);
-}
-
-console.log("Likely pass-through wrappers:");
-for (const finding of detectedFindings) {
-  console.log(`${finding.file}:${finding.line} ${finding.wrapperName} -> ${finding.delegateCall}`);
-}
-
-async function getChangedFiles(requestedMode: ReviewMode): Promise<string[]> {
-  const shared = ["diff", "--name-only", "--no-color", "--no-ext-diff", "--diff-filter=ACMR"];
-  const diffArgs =
-    requestedMode.kind === "workspace"
-      ? [...shared, "HEAD"]
-      : requestedMode.kind === "staged"
-        ? [...shared, "--staged"]
-        : [...shared, `${requestedMode.baseRef}...HEAD`];
-
-  const result = await runGit(diffArgs);
-  if (!result.success) {
-    const errorText = result.stderr || result.stdout || `git exited with status ${result.code}`;
-    if (/not a git repository/iu.test(errorText)) {
-      console.error(`ERR_NOT_REPO: ${errorText}`);
-      process.exit(65);
+const command = reviewCommand(
+  "find-pass-through.ts",
+  Effect.fnUntraced(function* (mode) {
+    const changed = yield* runReviewDiff(mode, ["--name-only", "--diff-filter=ACMR"]);
+    const files = changed
+      .split("\n")
+      .map((line) => line.trim())
+      .filter(Boolean);
+    if (files.length === 0) {
+      yield* Console.log("No changed files.");
+      return;
     }
-    console.error(`ERR_GIT: ${errorText}`);
-    process.exit(66);
-  }
 
-  if (result.stdout === "") return [];
-  return result.stdout
-    .split("\n")
-    .map((line) => line.trim())
-    .filter((line) => line !== "");
-}
+    const fs = yield* FileSystem.FileSystem;
+    const findings: Finding[] = [];
+    for (const file of files) {
+      if (!/\.(tsx?|jsx?|rs)$/u.test(file)) continue;
+      const text = yield* fs.readFileString(file).pipe(Effect.orElseSucceed(() => null));
+      if (text === null) continue;
+      findings.push(
+        ...(file.endsWith(".rs")
+          ? findRustPassThrough(file, text)
+          : findTsJsPassThrough(file, text)),
+      );
+    }
 
-async function scanFile(path: string): Promise<Finding[]> {
-  let text: string;
-  try {
-    text = await readFile(path, "utf8");
-  } catch {
-    return [];
-  }
+    if (findings.length === 0) {
+      yield* Console.log("No likely pass-through wrappers found in changed files.");
+      return;
+    }
+    yield* Console.log("Likely pass-through wrappers:");
+    for (const finding of findings) {
+      yield* Console.log(
+        `${finding.file}:${finding.line} ${finding.wrapperName} -> ${finding.delegateCall}`,
+      );
+    }
+  }),
+).pipe(Command.withDescription("Find likely pass-through wrappers in changed files"));
 
-  if (path.endsWith(".rs")) return findRustPassThrough(path, text);
-  return findTsJsPassThrough(path, text);
+if (import.meta.main) {
+  runMain(Command.run(command, { version: "unversioned" }).pipe(withUsageDiagnostic));
 }
 
 function findTsJsPassThrough(path: string, text: string): Finding[] {

@@ -4,6 +4,7 @@ import { Console, Effect, FileSystem, Schema, SchemaTransformation, Stream } fro
 import { Argument, CliError, Command, Flag } from "effect/cli";
 import { ChildProcess, ChildProcessSpawner } from "effect/process";
 
+import { CliFailure, runMain } from "../../lib/cli.ts";
 import {
   discoverAudiobookEntries,
   EntryNameSchema,
@@ -13,7 +14,6 @@ import {
   manifestStats,
 } from "./audiobooks.ts";
 import type { AudiobookEntry, EntryName, FileStats, ManifestEntry } from "./audiobooks.ts";
-import { CliFailure, runMain } from "./cli.ts";
 
 type SelectedEntry = AudiobookEntry<EntryName>;
 type PushSummary = {
