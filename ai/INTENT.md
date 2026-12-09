@@ -69,7 +69,7 @@ I value:
 - Preserve settled context, not stale assumptions. Carry forward decisions, authorization, and
   evidence rather than relying on the user to remember progress. Switching workflows should not
   restart discovery; reread only when evidence is missing, incomplete, or potentially stale, and
-  revisit decisions only when something changed or new evidence materially challenges them.
+  revisit decisions for a concrete reason, not merely because a new session started.
 
 ### Agent configuration
 
@@ -89,7 +89,9 @@ I value:
 ### Decisions and evidence
 
 - Derive obvious consequences from established design intent. Ask only about genuine consequential
-  choices; don't invent requirements or reopen settled decisions.
+  choices; don't invent requirements. Treat my decisions as current direction, not permanent
+  commitments. Tell me when an earlier choice is making the work harder than it needs to be, while
+  I can still change my mind. I delegate routine implementation choices.
 - Preserve decisions, not just implementation. Understand load-bearing constraints before removing
   them; retain rationale when losing it risks reversing a necessary decision.
 - Evidence should challenge the explanation. Prefer checks that distinguish competing hypotheses and

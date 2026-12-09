@@ -229,6 +229,8 @@ assign [app_id="discord"] 7
 assign [class="Signal"] 7
 assign [class="Slack"] 7
 assign [class="discord"] 7
+assign [class="^zoom$"] 7
+assign [app_id="Zoom"] 7
 assign [class="Franz"] 7
 assign [class="Pidgin"] 7
 assign [class="Gitter"] 7
@@ -279,6 +281,8 @@ for_window [class="^Steam" title="Steam - News"] floating enable
 for_window [class="^Franz"] border pixel $border
 for_window [class="^Peek"] floating enable
 for_window [class="^Slack"] border pixel $border
+for_window [class="^zoom$"] border pixel $border
+for_window [app_id="Zoom"] border pixel $border
 
 for_window [class="^Thunderbird" instance="Calendar"] floating enable
 for_window [class="^Thunderbird" instance="Msgcompose"] floating enable

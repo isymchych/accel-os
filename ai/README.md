@@ -305,7 +305,6 @@ Traditional focus -> AI-era focus
 
 ## MCPs
 
-- [Chrome dev tools MCP](https://github.com/ChromeDevTools/chrome-devtools-mcp)
 - [Serena MCP](https://github.com/oraios/serena) - use LSP servers
 - [Playwright MCP](https://github.com/microsoft/playwright-mcp) - browser control & automation
 - [Perplexity MCP](https://github.com/perplexityai/modelcontextprotocol) - search & research using
@@ -367,6 +366,12 @@ Why not containers:
 - <https://github.com/addyosmani/agent-skills/blob/main/skills/frontend-ui-engineering/SKILL.md>
 - <https://github.com/pbakaus/impeccable>
 - <https://github.com/nextlevelbuilder/ui-ux-pro-max-skill>
+
+## Browsers
+
+- Testing ai browser tools <https://x.com/mvanhorn/status/2125973765104566675>
+- <https://github.com/anomalyco/browse>
+- [Chrome dev tools MCP](https://github.com/ChromeDevTools/chrome-devtools-mcp)
 
 ## Other
 

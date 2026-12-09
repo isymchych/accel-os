@@ -53,13 +53,27 @@ Suggested path: `docs/adr/0001-<decision>.md`.
 
 Status: proposed
 
+[Decision and where it applies.]
+
 [Constraint or problem requiring a decision.]
 
-[Chosen approach, why it wins over credible alternatives, and its consequences.]
+[Deciding tradeoff: why this approach wins over the strongest credible alternative.]
+
+[Consequences, including the downside we accept.]
 ```
 
-Record the actual decision date and acceptance evidence when known. Link a proposal's detailed
-comparisons instead of repeating them. When superseding a decision, link both records.
+Record the actual decision date and acceptance evidence when known. Keep the deciding tradeoff in
+the ADR so readers can understand the choice without opening the proposal; link to the detailed
+comparison rather than repeating it. When reconstructing a past decision, distinguish what the
+evidence establishes from what you infer. If the deciding reason is unknown, say so. When
+superseding a decision, link both records.
+
+**Example: Standardize new services on PostgreSQL**
+
+- **Decision:** Use PostgreSQL for new services. Existing MySQL services stay put.
+- **Deciding tradeoff:** One database across all services would simplify support, but migrating
+  stable services would add risk without solving a current problem.
+- **Accepted downside:** The team continues to maintain two sets of database runbooks.
 
 ## Current Architecture
 
