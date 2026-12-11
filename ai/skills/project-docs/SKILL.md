@@ -64,8 +64,8 @@ Use the related skills at their owning boundaries:
 - `$ACCEL_OS/ai/skills/domain-modeling/SKILL.md` for terminology and business rules.
 - `$ACCEL_OS/ai/skills/architecture-review/SKILL.md` when evaluating structural quality, rather than
   duplicating its review workflow.
-- `$ACCEL_OS/ai/skills/frontend-design/SKILL.md` for visual design guidance. Inspect a `DESIGN.md`
-  document's purpose before classifying it.
+- `$ACCEL_OS/ai/skills/design-md/SKILL.md` for authoring a product's visual `DESIGN.md`. Check the
+  document's purpose before classifying it as a visual guide.
 
 ## Default Layout
 

@@ -324,6 +324,7 @@ Traditional focus -> AI-era focus
 - TODO <https://github.com/addyosmani/agent-skills>
 - <https://github.com/humanlayer/skills>
 - <https://github.com/danyuchn/asd-ste100-skill>
+- TODO <https://github.com/ibelick/skills>
 
 ## Semantic code navigation / index
 

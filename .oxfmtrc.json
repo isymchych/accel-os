@@ -7,10 +7,5 @@
       "options": { "proseWrap": "always" }
     }
   ],
-  "ignorePatterns": [
-    "*.json",
-    "ai/pagoda/dist/**",
-    "ai/skills/frontend-design/references/design-md/spec.md",
-    "ai/skills/frontend-design/references/design-md/LICENSE"
-  ]
+  "ignorePatterns": ["*.json", "ai/pagoda/dist/**"]
 }
