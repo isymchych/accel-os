@@ -7,7 +7,7 @@ packages:
   - packages/shared
 
 catalog:
-  typebox: ^1.4.8
+  typebox: ^1.4.9
 
 # Minimum dependency release age, in minutes.
 minimumReleaseAge: 1440

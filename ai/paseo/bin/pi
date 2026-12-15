@@ -1,0 +1,6 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+# Electron imports the login shell's PATH, which can put fnm ahead of the pinned runtime.
+export PATH="$ACCEL_OS/node_modules/.bin:$PATH"
+exec "$ACCEL_OS/ai/pi/node_modules/.bin/pi" "$@"

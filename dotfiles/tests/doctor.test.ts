@@ -136,9 +136,18 @@ service\tuser\tdisabled\tbase-disabled-user.service
 test("parseResolvedExternalTools reads the canonical external-tool state", () => {
   assert.deepEqual(
     parseResolvedExternalTools(
-      "external_tool\tsnip\thttps://example.com/snip.tar.gz\t1111111111111111111111111111111111111111111111111111111111111111\tsnip\t2222222222222222222222222222222222222222222222222222222222222222\n",
+      [
+        `external_tool\tsnip\thttps://example.com/snip.tar.gz\t${"1".repeat(64)}\tsnip\t${"2".repeat(64)}`,
+        `external_tool\tpaseo-desktop\thttps://example.com/Paseo.AppImage\t-\tPaseo.AppImage\t${"3".repeat(64)}`,
+      ].join("\n"),
     ),
     [
+      {
+        name: "paseo-desktop",
+        url: "https://example.com/Paseo.AppImage",
+        binary: "Paseo.AppImage",
+        binarySha256: "3".repeat(64),
+      },
       {
         name: "snip",
         url: "https://example.com/snip.tar.gz",

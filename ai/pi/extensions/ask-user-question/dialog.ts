@@ -236,7 +236,7 @@ export class QuestionnaireDialog {
     const title: string[] = [];
     add(title, this.theme.fg("accent", "Review your answers"));
     header.push(...title);
-    const content = this.reviewScroll.render(width);
+    let content = this.reviewScroll.render(width);
     const footer: string[] = [];
     if (!this.state.complete) {
       add(footer, this.theme.fg("warning", "Answer every question before submitting."));
@@ -247,7 +247,7 @@ export class QuestionnaireDialog {
     let visibleFooter = footer;
     if (visibleHeader.length + footer.length + 1 > rows) {
       // Tiny layouts still need an answer row; let controls scroll with the body.
-      content.push(...footer);
+      content = [...content, ...footer];
       visibleFooter = [];
       visibleHeader = rows > 1 ? title.slice(0, 1) : [];
     }

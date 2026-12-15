@@ -48,7 +48,7 @@ install_external_tool() {
   local binary=$4
   local binary_sha256=$5
   local temporary_directory
-  local archive_path
+  local download_path
   local extracted_directory
   local source_path
   local staged_path
@@ -56,30 +56,34 @@ install_external_tool() {
 
   temporary_directory="$(mktemp -d)"
   temporary_directories+=("$temporary_directory")
-  archive_path="$temporary_directory/$name.tar.gz"
-  extracted_directory="$temporary_directory/extracted"
-  mkdir -p "$extracted_directory"
+  download_path="$temporary_directory/$name"
 
   wget \
     --https-only \
     --secure-protocol=TLSv1_2 \
     --quiet \
-    --output-document="$archive_path" \
+    --output-document="$download_path" \
     "$url"
-  printf '%s  %s\n' "$archive_sha256" "$archive_path" | sha256sum --check --status
 
-  tar \
-    --extract \
-    --gzip \
-    --file "$archive_path" \
-    --directory "$extracted_directory" \
-    --no-same-owner \
-    --no-same-permissions
+  source_path="$download_path"
+  if [[ "$archive_sha256" != "-" ]]; then
+    printf '%s  %s\n' "$archive_sha256" "$download_path" | sha256sum --check --status
+    extracted_directory="$temporary_directory/extracted"
+    mkdir -p "$extracted_directory"
 
-  source_path="$extracted_directory/$binary"
-  if [[ ! -f "$source_path" || -L "$source_path" ]]; then
-    printf 'External tool %s archive does not contain a regular %s binary\n' "$name" "$binary" >&2
-    return 1
+    tar \
+      --extract \
+      --gzip \
+      --file "$download_path" \
+      --directory "$extracted_directory" \
+      --no-same-owner \
+      --no-same-permissions
+
+    source_path="$extracted_directory/$binary"
+    if [[ ! -f "$source_path" || -L "$source_path" ]]; then
+      printf 'External tool %s archive does not contain a regular %s binary\n' "$name" "$binary" >&2
+      return 1
+    fi
   fi
 
   actual_binary_sha256="$(sha256sum "$source_path" | awk '{print $1}')"

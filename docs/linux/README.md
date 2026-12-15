@@ -33,12 +33,13 @@ Prefer official Arch packages. Use AUR packages with an established user base an
 maintenance. If neither source has a package you trust, use a pinned upstream release in the
 `external_tools` section of `dotfiles/.chezmoidata/packages.yaml`, even if an AUR package exists.
 
-Pin each GitHub release artifact by its HTTPS URL, archive SHA-256, installed binary name, and
-binary SHA-256. Chezmoi validates unique binary targets, then downloads, verifies, and atomically
-installs binaries in `~/.local/bin` after package installation when the rendered installer changes.
-Update the release URL and both checksums, then run `chezmoi apply` to upgrade; releases are not
-updated automatically. `just doctor` verifies the installed checksum; unchanged pins do not trigger
-automatic repair of missing or modified binaries.
+Pin each GitHub release artifact by its HTTPS URL, installed binary name, and binary SHA-256. For
+`.tar.gz` releases, also pin the archive SHA-256; standalone AppImages need only the binary
+checksum. Chezmoi validates unique binary targets, then downloads, verifies, and atomically installs
+binaries in `~/.local/bin` after package installation when the rendered installer changes. Update
+the release URL and applicable checksums, then run `chezmoi apply` to upgrade. `just doctor`
+verifies the installed checksum; unchanged pins do not trigger automatic repair of missing or
+modified binaries.
 
 ## Install Arch
 

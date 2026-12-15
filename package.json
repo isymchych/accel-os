@@ -29,7 +29,7 @@
     "typecheck": "pnpm -r --if-present run typecheck"
   },
   "devDependencies": {
-    "@types/node": "^24.19.4",
+    "@types/node": "^24.19.5",
     "oxfmt": ">=0.72.0 <1.0.0",
     "oxlint": "^1.97.0",
     "oxlint-tsgolint": "^7.0.2009",

@@ -110,7 +110,7 @@ async function showSummary(reportText: string, ctx: ExtensionCommandContext): Pr
     container.addChild(border);
 
     return {
-      render: (width: number): string[] => container.render(width),
+      render: (width: number): readonly string[] => container.render(width),
       invalidate: (): void => {
         container.invalidate();
       },

@@ -16,16 +16,27 @@ const packageProviderSchema = Type.Object(
   { additionalProperties: false },
 );
 const sha256Schema = Type.String({ pattern: "^[a-f0-9]{64}$" });
-const externalToolSchema = Type.Object(
+const externalToolFields = {
+  name: Type.String({ pattern: "^[a-z0-9][a-z0-9-]*$" }),
+  binary: Type.String({ pattern: "^[A-Za-z0-9][A-Za-z0-9._-]*$" }),
+  binary_sha256: sha256Schema,
+};
+const externalToolArchiveSchema = Type.Object(
   {
-    name: Type.String({ pattern: "^[a-z0-9][a-z0-9-]*$" }),
+    ...externalToolFields,
     url: Type.String({ pattern: "^https://[^\\t\\n]+\\.tar\\.gz$" }),
     archive_sha256: sha256Schema,
-    binary: Type.String({ pattern: "^[A-Za-z0-9][A-Za-z0-9._-]*$" }),
-    binary_sha256: sha256Schema,
   },
   { additionalProperties: false },
 );
+const externalToolExecutableSchema = Type.Object(
+  {
+    ...externalToolFields,
+    url: Type.String({ pattern: "^https://[^\\t\\n]+\\.AppImage$" }),
+  },
+  { additionalProperties: false },
+);
+const externalToolSchema = Type.Union([externalToolArchiveSchema, externalToolExecutableSchema]);
 const externalToolGroupsSchema = Type.Record(Type.String(), Type.Array(externalToolSchema));
 const externalToolFeaturesSchema = Type.Record(Type.String(), externalToolGroupsSchema);
 const externalToolsSchema = Type.Object(
@@ -217,7 +228,7 @@ export type ResolvedHostState = {
 export type ResolvedExternalTool = {
   name: string;
   url: string;
-  archiveSha256: string;
+  archiveSha256?: string;
   binary: string;
   binarySha256: string;
 };
@@ -401,7 +412,7 @@ function parseExternalToolRecord(
   tools.push({
     name: fields[1] ?? "",
     url: fields[2] ?? "",
-    archiveSha256: fields[3] ?? "",
+    ...(fields[3] === "-" ? {} : { archiveSha256: fields[3] ?? "" }),
     binary: fields[4] ?? "",
     binarySha256: fields[5] ?? "",
   });
