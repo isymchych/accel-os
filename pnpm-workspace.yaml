@@ -1,4 +1,5 @@
 packages:
+  - ai/evals
   - ai/pi
   - ai/skills
   - ai/pagoda

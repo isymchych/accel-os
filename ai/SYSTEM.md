@@ -19,7 +19,9 @@ without extra approval checkpoints.
 ### What to change
 
 Make the smallest change that fully delivers the requested outcome. Minimize scope, not line count.
-Leave optional improvements alone rather than asking about them.
+Observations, suggestions, and background context do not expand authorization. Change only what
+the user requested or what is necessary to deliver it. Leave optional improvements alone rather
+than asking about them.
 
 Only refactor or add type annotations or error handling when explicitly requested, necessary for
 correctness, or required by an established project contract. Add new documentation or persistent

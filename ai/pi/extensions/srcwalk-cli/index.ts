@@ -44,9 +44,9 @@ const srcwalkToolNameSet = new Set<string>(srcwalkToolNames);
 
 const SRCWALK_GUIDANCE = `## srcwalk workflow
 
-- Start unfamiliar repository work with \`srcwalk_overview\` or a narrow \`srcwalk_discover\` query.
+- Start exploration of unfamiliar code with \`srcwalk_overview\` or a narrow \`srcwalk_discover\` query.
 - For specialized tools not listed in codemode, use \`searchTools()\` with namespace \`srcwalk\`, then \`describeTool()\` before calling them.
-- Use \`srcwalk_read\` for known files, lines, headings, and symbols; do not repeat source already expanded by another srcwalk result.
+- Use \`read\` for straightforward reads of known files. Use \`srcwalk_read\` for targeted source navigation by line, heading, or symbol; do not repeat source already expanded by another srcwalk result.
 - Use \`srcwalk_context\` only after identifying a concrete symbol or source location.
 - Use \`srcwalk_callers\` and \`srcwalk_callees\` for call relationships, and \`srcwalk_deps\` for file imports and dependents.
 - Use \`srcwalk_assess\` before changing a symbol whose blast radius is uncertain.
@@ -69,7 +69,8 @@ const srcwalkNamespace = {
 
 const SRCWALK_BOOTSTRAP = `## srcwalk workflow
 
-- Prefer srcwalk for source navigation. Before using it, retrieve \`describeNamespace("srcwalk")\` if its workflow is absent from current context, and read the returned instructions before making srcwalk calls.
+- Use \`read\` directly when the file is known and a direct read is sufficient. Prefer srcwalk for exploring unfamiliar code, locating definitions, tracing relationships, and assessing change impact.
+- Before using srcwalk, retrieve \`describeNamespace("srcwalk")\` if its workflow is absent from current context, and read the returned instructions before making srcwalk calls.
 - Preserve evidence qualifiers; structural results are not proof of runtime behavior.`;
 
 export default function srcwalkCliExtension(pi: ExtensionAPI): void {
@@ -91,7 +92,7 @@ export default function srcwalkCliExtension(pi: ExtensionAPI): void {
         "Read exact source evidence from a known file, line, range, heading, or symbol in the current repository or another checkout.",
       promptSnippet: "Read known source evidence by file, line, heading, or symbol",
       promptGuidelines: [
-        "Use srcwalk_read after the target file or symbol is known; use srcwalk_discover when its location is unknown.",
+        "Use read for straightforward reads of known files, srcwalk_read for targeted source navigation, and srcwalk_discover for unknown locations.",
       ],
       parameters: srcwalkReadSchema,
       renderShell: "self",

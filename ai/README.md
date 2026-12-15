@@ -21,8 +21,6 @@
 - subagents that may communicate with each other (child asks questions to parent), also they are
   panes in tmux
 - pi-extensible-workflows
-- skill to eval AGENTS.md / sys? prompt / skill changes - using cheap models, prepare test data for
-  evals, control group, multiple attempt
 - script/skill to draw DB diagrams i.e. in drawio? or graphviz
 - **prevent agent from inventing requirements**
 - my local mb-... scripts should have logs/traces; Effect? cli, telemetry; configure accel-os
@@ -361,6 +359,7 @@ Why not containers:
 - <https://github.com/lima-vm/lima>
 - <https://github.com/earendil-works/gondolin>
 - <https://github.com/NVIDIA/OpenShell>
+- bubblewrap?
 
 ## Design skills
 

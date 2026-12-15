@@ -20,6 +20,7 @@ packages:
         features:
           workstation:
             ai:
+              - bubblewrap # Isolate Pi evaluation fixtures and checks
               - fuse2 # Runtime for the upstream Paseo AppImage
             cli:
               - dust # Readable disk usage tree launched from Noctalia

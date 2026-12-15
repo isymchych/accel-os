@@ -58,6 +58,11 @@ check-ai:
   pnpm --filter './ai/*' run typecheck
   pnpm --filter './ai/*' test
 
+# Preview or explicitly run selected Pi evaluations, or compare saved runs.
+[positional-arguments]
+eval-ai *args:
+  @pnpm exec node ai/evals/run.ts "$@"
+
 # Check installed commands and their completion declarations.
 check-commands: check-completions
   pnpm run fmt:check:commands
