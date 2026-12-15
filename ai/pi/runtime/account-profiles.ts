@@ -1,17 +1,8 @@
 import { constants as fsConstants } from "node:fs";
-import {
-  access,
-  lstat,
-  mkdir,
-  readFile,
-  readdir,
-  readlink,
-  rename,
-  rm,
-  symlink,
-  writeFile,
-} from "node:fs/promises";
+import { access, mkdir, readFile, readdir, rename, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
+
+import { ensureSharedResources } from "./resources.ts";
 
 export interface AccountProfile {
   name: string;
@@ -23,16 +14,6 @@ const ACTIVE_PROFILE_FILE = "active-account.json";
 const PROFILES_DIRECTORY = "profiles";
 const NEW_PROFILE_NAME = ".pi-account-new";
 const PROFILE_PREFIX = ".pi-account-";
-const SHARED_RESOURCES = [
-  "settings.json",
-  "keybindings.json",
-  "mcp.json",
-  "models.json",
-  "extensions",
-  "skills",
-  "prompts",
-] as const;
-const SHARED_RESOURCE_DIRECTORIES = new Set(["extensions", "skills", "prompts"]);
 
 function isMissing(error: unknown): boolean {
   return error instanceof Error && "code" in error && error.code === "ENOENT";
@@ -58,48 +39,13 @@ function profileDirectory(configDir: string, profileName: string): string {
   return path.join(configDir, PROFILES_DIRECTORY, profileName);
 }
 
-async function ensureSharedResource(
-  profileDir: string,
-  configDir: string,
-  resource: (typeof SHARED_RESOURCES)[number],
-): Promise<void> {
-  const linkPath = path.join(profileDir, resource);
-  const targetPath = path.join(
-    resource === "skills" || resource === "prompts" ? path.dirname(configDir) : configDir,
-    resource,
-  );
-  const target = path.relative(profileDir, targetPath);
-
-  try {
-    const stat = await lstat(linkPath);
-    if (!stat.isSymbolicLink()) {
-      throw new Error(`profile resource is not a symlink: ${linkPath}`);
-    }
-
-    const actual = await readlink(linkPath);
-    if (path.resolve(profileDir, actual) !== targetPath) {
-      throw new Error(`profile resource points somewhere else: ${linkPath}`);
-    }
-    return;
-  } catch (error: unknown) {
-    if (!isMissing(error)) {
-      throw error;
-    }
-  }
-
-  await symlink(target, linkPath, SHARED_RESOURCE_DIRECTORIES.has(resource) ? "dir" : "file");
-}
-
 export async function ensureAccountProfile(
   configDir: string,
   profileName: string,
 ): Promise<AccountProfile> {
   const directory = profileDirectory(configDir, profileName);
   await mkdir(path.join(configDir, PROFILES_DIRECTORY), { recursive: true, mode: 0o700 });
-  await mkdir(directory, { recursive: true, mode: 0o700 });
-  for (const resource of SHARED_RESOURCES) {
-    await ensureSharedResource(directory, configDir, resource);
-  }
+  await ensureSharedResources(configDir, directory);
 
   return {
     name: profileName,

@@ -12,7 +12,6 @@
     "fmt": "oxfmt .",
     "fmt:check": "oxfmt --check .",
     "lint": "oxlint .",
-    "tilth": "tilth",
     "test": "node --test $(find extensions runtime shared -name '*.test.ts' -print | sort)",
     "typecheck": "tsc --noEmit"
   },
@@ -25,7 +24,6 @@
     "chrome-devtools-mcp": "^1.16.0",
     "diff": "^9.0.0",
     "srcwalk": "1.8.1",
-    "tilth": "0.12.0",
     "typebox": "catalog:"
   }
 }

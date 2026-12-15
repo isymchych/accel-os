@@ -20,41 +20,23 @@ import askUserQuestionExtension from "../extensions/ask-user-question/index.ts";
 import readToolExtension from "../extensions/read-tool/index.ts";
 import shellToolExtension from "../extensions/shell-tool/index.ts";
 import srcwalkCliExtension from "../extensions/srcwalk-cli/index.ts";
-import tilthCliExtension from "../extensions/tilth-cli/index.ts";
 import writeFileExtension from "../extensions/write-file/index.ts";
-import type { CodeNavigationBackend } from "./launcher-args.ts";
 
-const loadoutCases = [
-  {
-    backend: "srcwalk",
-    inlineNames: ["write_file", "srcwalk_discover", "srcwalk_read"],
-    deferredNames: [
-      "srcwalk_context",
-      "srcwalk_callers",
-      "srcwalk_callees",
-      "srcwalk_deps",
-      "srcwalk_overview",
-      "srcwalk_assess",
-      "srcwalk_compare",
-      "srcwalk_review",
-    ],
-    descriptionPattern: /callers.*callees.*dependencies.*review/iu,
-    reviewHintPattern: /srcwalk_review for structural change review/u,
-  },
-  {
-    backend: "tilth",
-    inlineNames: ["write_file", "tilth_read", "tilth_search", "tilth_list"],
-    deferredNames: ["tilth_deps", "tilth_grok", "tilth_diff"],
-    descriptionPattern: /dependencies.*symbol maps.*review/iu,
-    reviewHintPattern: /tilth_diff for structural change review/u,
-  },
-] as const satisfies ReadonlyArray<{
-  backend: CodeNavigationBackend;
-  inlineNames: readonly string[];
-  deferredNames: readonly string[];
-  descriptionPattern: RegExp;
-  reviewHintPattern: RegExp;
-}>;
+const srcwalkLoadout = {
+  inlineNames: ["write_file", "srcwalk_discover", "srcwalk_read"],
+  deferredNames: [
+    "srcwalk_context",
+    "srcwalk_callers",
+    "srcwalk_callees",
+    "srcwalk_deps",
+    "srcwalk_overview",
+    "srcwalk_assess",
+    "srcwalk_compare",
+    "srcwalk_review",
+  ],
+  descriptionPattern: /callers.*callees.*dependencies.*review/iu,
+  reviewHintPattern: /srcwalk_review for structural change review/u,
+} as const;
 
 const settingsSchema = Type.Object({
   codemode: Type.Object({
@@ -86,7 +68,7 @@ interface LoadoutFixture {
   startTurn: (selectedTools: string[]) => TurnPrompt;
 }
 
-function createLoadoutFixture(codeNavigation: CodeNavigationBackend = "srcwalk"): LoadoutFixture {
+function createLoadoutFixture(): LoadoutFixture {
   const definitions = new Map<string, ToolDefinition>();
   const handlers: LoadoutFixture["handlers"] = new Map();
   let activeTools: string[] = [];
@@ -117,7 +99,7 @@ function createLoadoutFixture(codeNavigation: CodeNavigationBackend = "srcwalk")
     askUserQuestionExtension,
     readToolExtension,
     shellToolExtension,
-    codeNavigation === "srcwalk" ? srcwalkCliExtension : tilthCliExtension,
+    srcwalkCliExtension,
     writeFileExtension,
   ]) {
     extension(pi);
@@ -174,109 +156,106 @@ function createLoadoutFixture(codeNavigation: CodeNavigationBackend = "srcwalk")
   };
 }
 
-for (const loadoutCase of loadoutCases) {
-  test(`${loadoutCase.backend} describes its everyday core and defers specialized source analysis`, () => {
-    const fixture = createLoadoutFixture(loadoutCase.backend);
-    const { definitions, loadout, prepare } = fixture;
-    for (const name of loadoutCase.deferredNames) {
-      assert.equal(definitions.get(name)?.exposure, "deferred", `${name} must be deferred`);
-      assert.equal(definitions.get(name)?.namespace?.name, loadoutCase.backend);
-      assert.ok(!loadout.declared.some((tool) => tool.name === name));
-    }
-    const changes = prepare();
-    assert.ok(changes);
-    const { sections } = fixture.startTurn(loadout.declared.map((tool) => tool.name));
-    const description = sections["codemode"];
-    assert.ok(description);
-    assert.deepEqual(loadout.declared.map((tool) => tool.name).sort(), [
-      "apply_patch",
-      "ask_user_question",
-      "bash",
-      "codemode",
-      "read",
-    ]);
-    assert.deepEqual(changes.hiddenDeclarations ?? [], []);
-    for (const name of ["read", "bash", "apply_patch"]) {
-      assert.ok(loadout.callable.some((tool) => tool.name === name));
-      assert.ok(!description.includes(`### \`${name}\``));
-    }
-    for (const name of loadoutCase.inlineNames) {
-      assert.ok(description.includes(`### \`${name}\``), `${name} must be described upfront`);
-      assert.equal(definitions.get(name)?.exposure, "codemode");
-      assert.ok(loadout.callable.some((tool) => tool.name === name));
-    }
-    for (const name of loadoutCase.deferredNames) {
-      assert.ok(!description.includes(`### \`${name}\``), `${name} must not be described upfront`);
-    }
-    assert.match(description, new RegExp(`^- ${loadoutCase.backend}:`, "mu"));
-    assert.match(description, loadoutCase.descriptionPattern);
-    assert.equal(definitions.get("ask_user_question")?.exposure, "model-only");
-    assert.ok(!loadout.callable.some((tool) => tool.name === "ask_user_question"));
-    assert.ok(!changes.hiddenDeclarations?.includes("ask_user_question"));
-  });
+test("srcwalk describes its everyday core and defers specialized source analysis", () => {
+  const fixture = createLoadoutFixture();
+  const { definitions, loadout, prepare } = fixture;
+  for (const name of srcwalkLoadout.deferredNames) {
+    assert.equal(definitions.get(name)?.exposure, "deferred", `${name} must be deferred`);
+    assert.equal(definitions.get(name)?.namespace?.name, "srcwalk");
+    assert.ok(!loadout.declared.some((tool) => tool.name === name));
+  }
+  const changes = prepare();
+  assert.ok(changes);
+  const { sections } = fixture.startTurn(loadout.declared.map((tool) => tool.name));
+  const description = sections["codemode"];
+  assert.ok(description);
+  assert.deepEqual(loadout.declared.map((tool) => tool.name).sort(), [
+    "apply_patch",
+    "ask_user_question",
+    "bash",
+    "codemode",
+    "read",
+  ]);
+  assert.deepEqual(changes.hiddenDeclarations ?? [], []);
+  for (const name of ["read", "bash", "apply_patch"]) {
+    assert.ok(loadout.callable.some((tool) => tool.name === name));
+    assert.ok(!description.includes(`### \`${name}\``));
+  }
+  for (const name of srcwalkLoadout.inlineNames) {
+    assert.ok(description.includes(`### \`${name}\``), `${name} must be described upfront`);
+    assert.equal(definitions.get(name)?.exposure, "codemode");
+    assert.ok(loadout.callable.some((tool) => tool.name === name));
+  }
+  for (const name of srcwalkLoadout.deferredNames) {
+    assert.ok(!description.includes(`### \`${name}\``), `${name} must not be described upfront`);
+  }
+  assert.match(description, /^- srcwalk:/mu);
+  assert.match(description, srcwalkLoadout.descriptionPattern);
+  assert.equal(definitions.get("ask_user_question")?.exposure, "model-only");
+  assert.ok(!loadout.callable.some((tool) => tool.name === "ask_user_question"));
+  assert.ok(!changes.hiddenDeclarations?.includes("ask_user_question"));
+});
 
-  test(`${loadoutCase.backend} activation does not expand the codemode description`, () => {
-    const fixture = createLoadoutFixture(loadoutCase.backend);
-    const active = fixture.loadout.declared.map((tool) => tool.name);
-    const before = fixture.startTurn(active).sections["codemode"];
-    assert.ok(before);
-    const after = fixture.startTurn([...active, loadoutCase.deferredNames[0]]).sections["codemode"];
-    assert.equal(after, before);
-  });
+test("srcwalk activation does not expand the codemode description", () => {
+  const fixture = createLoadoutFixture();
+  const active = fixture.loadout.declared.map((tool) => tool.name);
+  const before = fixture.startTurn(active).sections["codemode"];
+  assert.ok(before);
+  const after = fixture.startTurn([...active, srcwalkLoadout.deferredNames[0]]).sections[
+    "codemode"
+  ];
+  assert.equal(after, before);
+});
 
-  test(`${loadoutCase.backend} shell hints recommend deferred structural review`, () => {
-    const { handlers } = createLoadoutFixture(loadoutCase.backend);
-    const event: ToolResultEvent = {
-      type: "tool_result",
-      toolName: "bash",
-      toolCallId: "bash-1",
-      input: { command: "git diff" },
-      content: [{ type: "text", text: "diff output" }],
-      details: undefined,
-      isError: false,
-    };
-    const result = handlers
-      .get("tool_result")
-      ?.map((handler) => handler(event, tuiContext))
-      .find((value) => value !== undefined);
-    assert.ok(typeof result === "object" && result !== null && "content" in result);
-    assert.match(JSON.stringify(result.content), loadoutCase.reviewHintPattern);
-  });
-}
+test("srcwalk shell hints recommend deferred structural review", () => {
+  const { handlers } = createLoadoutFixture();
+  const event: ToolResultEvent = {
+    type: "tool_result",
+    toolName: "bash",
+    toolCallId: "bash-1",
+    input: { command: "git diff" },
+    content: [{ type: "text", text: "diff output" }],
+    details: undefined,
+    isError: false,
+  };
+  const result = handlers
+    .get("tool_result")
+    ?.map((handler) => handler(event, tuiContext))
+    .find((value) => value !== undefined);
+  assert.ok(typeof result === "object" && result !== null && "content" in result);
+  assert.match(JSON.stringify(result.content), srcwalkLoadout.reviewHintPattern);
+});
 
-for (const backend of ["srcwalk", "tilth"] as const) {
-  const detailedRule =
-    backend === "srcwalk" ? "Use `srcwalk_context` only" : "Use `tilth_grok` only";
+const detailedRule = "Use `srcwalk_context` only";
 
-  test(`${backend} keeps detailed workflow in its namespace and injects only a bootstrap with codemode`, () => {
-    const fixture = createLoadoutFixture(backend);
-    const namespace = fixture.definitions.get(`${backend}_read`)?.namespace;
-    assert.ok(namespace);
-    assert.equal(namespace.name, backend);
-    const instructions = namespace.instructions;
-    assert.ok(instructions);
-    assert.ok(instructions.includes(detailedRule));
-    const { prompt } = fixture.startTurn(fixture.loadout.declared.map((tool) => tool.name));
-    assert.ok(prompt);
-    assert.ok(prompt.startsWith("base prompt\n\n"));
-    assert.ok(prompt.includes(`describeNamespace("${backend}")`));
-    assert.match(prompt, /absent from current context/u);
-    assert.match(prompt, /read the returned instructions before/u);
-    assert.match(prompt, /Preserve evidence qualifiers/u);
-    assert.match(prompt, /structural results are not proof of runtime behavior/u);
-    assert.ok(!prompt.includes(detailedRule));
-    assert.ok(!prompt.includes(instructions));
-    assert.equal(fixture.startTurn(["codemode", `${backend}_read`]).prompt, prompt);
-  });
+test("srcwalk keeps detailed workflow in its namespace and injects only a bootstrap with codemode", () => {
+  const fixture = createLoadoutFixture();
+  const namespace = fixture.definitions.get("srcwalk_read")?.namespace;
+  assert.ok(namespace);
+  assert.equal(namespace.name, "srcwalk");
+  const instructions = namespace.instructions;
+  assert.ok(instructions);
+  assert.ok(instructions.includes(detailedRule));
+  const { prompt } = fixture.startTurn(fixture.loadout.declared.map((tool) => tool.name));
+  assert.ok(prompt);
+  assert.ok(prompt.startsWith("base prompt\n\n"));
+  assert.ok(prompt.includes('describeNamespace("srcwalk")'));
+  assert.match(prompt, /absent from current context/u);
+  assert.match(prompt, /read the returned instructions before/u);
+  assert.match(prompt, /Preserve evidence qualifiers/u);
+  assert.match(prompt, /structural results are not proof of runtime behavior/u);
+  assert.ok(!prompt.includes(detailedRule));
+  assert.ok(!prompt.includes(instructions));
+  assert.equal(fixture.startTurn(["codemode", "srcwalk_read"]).prompt, prompt);
+});
 
-  test(`${backend} retains full workflow for direct-tool sessions without codemode`, () => {
-    const fixture = createLoadoutFixture(backend);
-    const instructions = fixture.definitions.get(`${backend}_read`)?.namespace?.instructions;
-    assert.ok(instructions?.includes(detailedRule));
-    assert.equal(fixture.startTurn([`${backend}_read`]).prompt, `base prompt\n\n${instructions}`);
-  });
+test("srcwalk retains full workflow for direct-tool sessions without codemode", () => {
+  const fixture = createLoadoutFixture();
+  const instructions = fixture.definitions.get("srcwalk_read")?.namespace?.instructions;
+  assert.ok(instructions?.includes(detailedRule));
+  assert.equal(fixture.startTurn(["srcwalk_read"]).prompt, `base prompt\n\n${instructions}`);
+});
 
-  test(`${backend} does not inject workflow without codemode or selected navigation tools`, () => {
-    assert.equal(createLoadoutFixture(backend).startTurn(["read", "bash"]).prompt, undefined);
-  });
-}
+test("srcwalk does not inject workflow without codemode or selected navigation tools", () => {
+  assert.equal(createLoadoutFixture().startTurn(["read", "bash"]).prompt, undefined);
+});

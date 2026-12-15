@@ -5,11 +5,11 @@ completeness.
 
 ## Launch and configuration
 
-`ai ui` starts the local backend with the selected working directory, then opens Electron. Closing
-Electron stops the backend and active work. `ai ui --browser` opens the browser instead and keeps
-the backend foreground until Ctrl+C. The terminal launcher retains its ordinary argument passthrough
-and account selection behavior. Unsupported UI arguments are rejected rather than forwarded to Pi.
-Remote access is outside scope.
+Pagoda's `scripts/launch.ts` starts the local backend with the selected working directory, then
+opens Electron. Closing Electron stops the backend and active work. `--browser` opens the browser
+instead and keeps the backend foreground until Ctrl+C. The Pagoda launcher is independent of the
+terminal launcher. Unsupported UI arguments are rejected rather than forwarded to Pi. Remote access
+is outside scope.
 
 Each execution owner has an explicit working directory and session configuration; process-global
 cwd/environment changes must not retarget another session.

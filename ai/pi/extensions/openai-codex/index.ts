@@ -181,6 +181,10 @@ export default function openAICodexExtension(pi: ExtensionAPI): void {
   pi.registerCommand("status", {
     description: "Show OpenAI Codex usage in a closable overlay",
     handler: async (_args, ctx) => {
+      if (ctx.mode !== "tui") {
+        ctx.ui.notify("/status requires Pi's terminal UI.", "warning");
+        return;
+      }
       try {
         const snapshot = await fetchUsageSnapshot(ctx.modelRegistry);
         const lines = renderStatusLines(snapshot);

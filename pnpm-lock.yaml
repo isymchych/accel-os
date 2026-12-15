@@ -296,9 +296,6 @@ importers:
       srcwalk:
         specifier: 1.8.1
         version: 1.8.1
-      tilth:
-        specifier: 0.12.0
-        version: 0.12.0
       typebox:
         specifier: 'catalog:'
         version: 1.4.9
@@ -2030,10 +2027,6 @@ packages:
     resolution: {integrity: sha512-PLvwBVHOkT+I3o03s88ZTNf9xid1+7kS5qGKxIXUsC8iEfpmvRYCzptLiajDcpbS8tVmMUlAFQk9NdgF1UUQWA==}
     engines: {node: '>=6'}
 
-  tilth@0.12.0:
-    resolution: {integrity: sha512-Od1atR9QQVQV/aCNmbWn2pRA9HIhy28UKb+JzHqHgn8QiuYHax5gWAmvajcoubRkUQTLtqxnKLFC4Iw7kreysw==}
-    hasBin: true
-
   tinyglobby@0.2.17:
     resolution: {integrity: sha512-wXR/dYpcqKmfWpEdZjiKJOwCNFndD0DMnrW/cYjVGttEkBfVgcLFHoNrlj47mjOVic9yyNu65alsgF4NQyTa2g==}
     engines: {node: '>=12.0.0'}
@@ -3621,8 +3614,6 @@ snapshots:
   tailwindcss@4.3.5: {}
 
   tapable@2.3.6: {}
-
-  tilth@0.12.0: {}
 
   tinyglobby@0.2.17:
     dependencies:

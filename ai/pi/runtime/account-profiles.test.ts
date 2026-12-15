@@ -1,5 +1,14 @@
 import assert from "node:assert/strict";
-import { mkdtemp, mkdir, readFile, readlink, rm, symlink, writeFile } from "node:fs/promises";
+import {
+  lstat,
+  mkdtemp,
+  mkdir,
+  readFile,
+  readlink,
+  rm,
+  symlink,
+  writeFile,
+} from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import test from "node:test";
@@ -48,6 +57,11 @@ test("account profiles link shared Pi configuration and isolate auth", async () 
   );
   assert.equal(await readFile(profile.authPath, "utf8"), "credential-1\n");
   assert.equal(await readFile(path.join(profile.directory, "settings.json"), "utf8"), "{}\n");
+  assert.equal(
+    await readlink(path.join(profile.directory, "keybindings.json")),
+    "../../keybindings.json",
+  );
+  await assert.rejects(lstat(path.join(profile.directory, "extensions")), { code: "ENOENT" });
 });
 
 test("repairs missing profile symlinks before startup", async () => {
@@ -55,7 +69,6 @@ test("repairs missing profile symlinks before startup", async () => {
   const profile = await ensureAccountProfile(configDir, ".pi-account-account-1");
 
   await rm(path.join(profile.directory, "skills"));
-  await rm(path.join(profile.directory, "extensions"));
 
   await ensureAccountProfile(configDir, profile.name);
 
@@ -63,7 +76,6 @@ test("repairs missing profile symlinks before startup", async () => {
     await readFile(path.join(profile.directory, "skills", "example", "SKILL.md"), "utf8"),
     "skill\n",
   );
-  assert.equal(await readlink(path.join(profile.directory, "extensions")), "../../extensions");
   assert.equal(await readlink(path.join(profile.directory, "skills")), "../../../skills");
 });
 

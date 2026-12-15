@@ -21,8 +21,8 @@ pnpm run build
 From the directory where Pi should work, choose either:
 
 ```sh
-ai ui
-ai ui --browser
+node "$ACCEL_OS/ai/pagoda/scripts/launch.ts" --cwd "$PWD"
+node "$ACCEL_OS/ai/pagoda/scripts/launch.ts" --cwd "$PWD" --browser
 ```
 
 Electron requires a graphical desktop; closing it stops the backend and active work. Browser mode
@@ -56,8 +56,7 @@ native Pi activity, including CLI work after refreshing the session catalog. Pin
 stored separately in the ignored `ai/pi/pagoda-state.json`.
 
 Pagoda shares skills, prompts, system instructions, and native history with terminal Pi, but owns
-its tools and execution configuration. Terminal code-navigation selections (`srcwalk` and `tilth`)
-are not accepted by `ai ui`. Unsupported Pi dialogs are cancelled with a visible notice.
+its tools and execution configuration. Unsupported Pi dialogs are cancelled with a visible notice.
 
 Agents have unsandboxed host filesystem and shell access under your permissions, without approval
 gates. The working directory is not a security boundary.

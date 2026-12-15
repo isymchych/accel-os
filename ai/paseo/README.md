@@ -4,26 +4,26 @@ On the Arch workstation, install the repo's pinned dependencies with
 `pnpm install --frozen-lockfile` and apply the dotfiles. Open **Paseo** from the application menu or
 run `paseo-desktop`. Electron manages the local daemon.
 
-Paseo creates and manages its own live configuration. Both `home/` (daemon state, Pi credentials,
-and sessions) and `desktop-data/` (Electron profile) are ignored by Git. Keep reusable team
-definitions here when there are any to share, but don't commit the live config.
+Paseo creates and manages its own live configuration. Both `home/` (daemon state and settings) and
+`desktop-data/` (Electron profile) are ignored by Git. Keep reusable team definitions here when
+there are any to share, but don't commit the live config.
 
-## Pi sign-in
+## Pi configuration and sign-in
 
-The launcher puts the repo-pinned Pi CLI on Paseo's `PATH` and sets a separate Pi profile, without
-loading the terminal launcher extensions or account switcher. To sign in, open that same profile in
-a terminal:
+The launcher puts the repo-pinned Pi CLI on Paseo's `PATH`. RPC sessions load the shared coding
+preset, instructions, skills, prompts, models, and MCP configuration without the terminal-only
+extensions or account switcher. Project extension discovery remains enabled. Paseo uses ordinary
+messages for clarification questions.
 
-```sh
-paseo-desktop --pi-login
-```
+Sign into accounts with `ai account`. In `home/config.json`, configure a named entry under
+`agents.providers` for each account, with `extends: "pi"` and `env.PI_CODING_AGENT_DIR` set to that
+account's absolute profile path under `ai/pi/profiles/`. Disable the plain `pi` entry if using only
+named profiles. Choose an account when creating a Paseo agent; switching accounts in terminal Pi
+doesn't change the named Paseo entries.
 
-Use `/login`, quit Pi, then choose **Pi** when creating a Paseo agent. If Paseo was already open,
-restart it after signing in.
-
-If your `home/config.json` was created by the old launcher, remove its generated `command` and `env`
-from `agents.providers.pi` while Paseo is stopped. Leave the rest of the config and the Pi profile
-in place.
+Both interfaces use `ai/pi/sessions` for Pi history and share `ai/pi/settings.json`. Paseo keeps its
+own app metadata. Existing account profiles should not link their `extensions` directory to the
+repo's bundle: both launchers load their repo presets explicitly.
 
 ## Upgrades
 

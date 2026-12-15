@@ -2,14 +2,14 @@
 
 ## Status and scope
 
-Draft migration guidance, not an approved runtime migration. This document replaces the
-adapter-specific reconnect proposal with a native Pi MCP assessment. It separates transport
-integration from output-cache correctness.
+Archived assessment. Tilth was removed from the Pi launcher in favor of Srcwalk; the proposed MCP
+migration is not planned. The rest of this document describes the earlier configuration and
+separates transport integration from output-cache correctness.
 
-The repository currently uses `ai/pi/extensions/tilth-cli/` for `ai tilth`: every tool call launches
-a one-shot Tilth process with an explicit working directory. The launcher defaults to Srcwalk and
-explicitly loads Pi's built-in MCP, codemode, and tool-search extensions. `ai/pi/mcp.json` does not
-configure Tilth.
+At the time of the assessment, `ai tilth` used `ai/pi/extensions/tilth-cli/` to launch a one-shot
+Tilth process per tool call with an explicit working directory. The launcher defaulted to Srcwalk
+and explicitly loaded Pi's built-in MCP, codemode, and tool-search extensions. `ai/pi/mcp.json` did
+not configure Tilth.
 
 Original assessment baseline: Pi 1.0.4 and Tilth 0.10.1. The CLI adapter now pins Tilth 0.12.0; its
 scope changes are noted below. The native Pi MCP assessment has not been revalidated against newer

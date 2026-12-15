@@ -45,8 +45,8 @@ function metadata(): Record<string, string> {
     ),
     runtime: fingerprint(
       join(config, "settings.json"),
-      join(config, "runtime/launcher-args.ts"),
       join(config, "runtime/pi-launcher.ts"),
+      join(config, "runtime/presets.ts"),
       ...sources(join(config, "extensions")),
       ...sources(join(config, "shared")),
       ...["grade", "pi", "sandbox", "inference"].map((name) =>

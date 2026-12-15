@@ -20,8 +20,7 @@ after shell edits. Source watchers must not restart active agent work.
 Production uses `pnpm run build` then `pnpm run start`. The server accepts `--cwd` and `--port`
 (default 4317). Test execution overrides are unavailable in normal startup.
 
-For launcher usage, see [Setup and run](../README.md#setup-and-run). `AI_CWD` overrides the launch
-directory.
+For launcher usage and working-directory selection, see [Setup and run](../README.md#setup-and-run).
 
 The Electron npm package downloads its matching binary on first execution if it is not cached.
 

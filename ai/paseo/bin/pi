@@ -3,4 +3,14 @@ set -euo pipefail
 
 # Electron imports the login shell's PATH, which can put fnm ahead of the pinned runtime.
 export PATH="$ACCEL_OS/node_modules/.bin:$PATH"
+
+# Keep version probes, subcommands, and interactive sign-in on the plain CLI.
+args=("$@")
+for ((i = 0; i < ${#args[@]}; i++)); do
+  [[ "${args[i]}" != -- ]] || break
+  if [[ "${args[i]}" == --mode && "${args[i+1]:-}" == rpc ]]; then
+    exec node "$ACCEL_OS/ai/paseo/pi-rpc.ts" "$@"
+  fi
+done
+
 exec "$ACCEL_OS/ai/pi/node_modules/.bin/pi" "$@"

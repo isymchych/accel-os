@@ -90,7 +90,7 @@ const executeTrial = Effect.fnUntraced(function* (
   respond: Respond,
   evidence: TrialEvidence,
 ) {
-  const args = yield* Effect.tryPromise(() => piArgs(work, temp, prompt));
+  const args = yield* Effect.try(() => piArgs(work, temp, prompt));
   const sessionId = yield* Effect.sync(randomUUID);
   const { child, closed } = yield* Effect.acquireRelease(
     Effect.try(() => {

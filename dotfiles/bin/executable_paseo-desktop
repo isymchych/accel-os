@@ -5,15 +5,8 @@ export ACCEL_OS="${ACCEL_OS:-$HOME/accel-os}"
 export PASEO_HOME="$ACCEL_OS/ai/paseo/home"
 export PASEO_ELECTRON_USER_DATA_DIR="$ACCEL_OS/ai/paseo/desktop-data"
 
-# Use the same isolated Pi profile for Paseo's provider discovery and interactive sign-in.
-export PI_CODING_AGENT_DIR="$PASEO_HOME/pi"
-export PI_CODING_AGENT_SESSION_DIR="$PI_CODING_AGENT_DIR/sessions"
+export PI_CODING_AGENT_SESSION_DIR="$ACCEL_OS/ai/pi/sessions"
 readonly pi_bin="$ACCEL_OS/ai/paseo/bin"
 export PATH="$pi_bin:$PATH"
-
-if [[ "${1:-}" == --pi-login ]]; then
-  shift
-  exec "$pi_bin/pi" --no-session "$@"
-fi
 
 exec "$HOME/.local/bin/Paseo.AppImage" "$@"

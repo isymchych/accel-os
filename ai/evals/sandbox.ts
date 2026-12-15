@@ -4,8 +4,8 @@ import { basename, join, resolve } from "node:path";
 
 import { Effect, FileSystem } from "effect";
 
-import { parseLauncherArgs } from "../pi/runtime/launcher-args.ts";
 import { buildPiArgs } from "../pi/runtime/pi-launcher.ts";
+import { presets } from "../pi/runtime/presets.ts";
 import settings from "../pi/settings.json" with { type: "json" };
 import type { ParserCheck } from "./cases/types.ts";
 
@@ -64,14 +64,13 @@ function sandbox(work: string, writable: boolean): string[] {
   ];
 }
 
-export async function piArgs(work: string, temp: string, prompt: string): Promise<string[]> {
+const excludedExtensions = new Set(["builtin:mcp", "snip", "openai-codex"]);
+
+export function piArgs(work: string, temp: string, prompt: string): string[] {
   if (settings.defaultProvider !== "openai-codex") throw new Error("Expected openai-codex");
-  const launcher = await buildPiArgs("/app", parseLauncherArgs([]).codeNavigation);
   // Do not load integrations that advertise external access or need host-only binaries.
-  const args = launcher.filter((arg, index) => {
-    const extension = arg === "--extension" ? launcher[index + 1] : arg;
-    return !extension?.match(/^builtin:mcp$|\/(snip|openai-codex)\/index\.ts$/u);
-  });
+  const extensions = presets.default.filter((name) => !excludedExtensions.has(name));
+  const args = buildPiArgs("/app", extensions);
   writeFileSync(
     join(temp, "settings.json"),
     JSON.stringify({
@@ -87,7 +86,6 @@ export async function piArgs(work: string, temp: string, prompt: string): Promis
     "ai/pi/extensions",
     "ai/pi/shared",
     "ai/pi/package.json",
-    "ai/pi/runtime",
     "ai/skills",
     "ai/prompts",
     "ai/evals/node_modules",
