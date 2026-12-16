@@ -12,13 +12,13 @@ const agent = [
   "write-file",
   "snip",
   "srcwalk-cli",
+  "ask-user-question",
 ] as const;
 
 export const presets = {
   default: agent,
   interactive: [
     ...agent,
-    "ask-user-question",
     "context",
     "fuzzy-at-file-autocomplete",
     "model-slots",

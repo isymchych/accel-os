@@ -12,8 +12,8 @@ there are any to share, but don't commit the live config.
 
 The launcher puts the repo-pinned Pi CLI on Paseo's `PATH`. RPC sessions load the shared coding
 preset, instructions, skills, prompts, models, and MCP configuration without the terminal-only
-extensions or account switcher. Project extension discovery remains enabled. Paseo uses ordinary
-messages for clarification questions.
+extensions or account switcher. Project extension discovery remains enabled. Structured
+clarifications use Paseo's question cards, one question at a time.
 
 Sign into accounts with `ai account`. In `home/config.json`, configure a named entry under
 `agents.providers` for each account, with `extends: "pi"` and `env.PI_CODING_AGENT_DIR` set to that

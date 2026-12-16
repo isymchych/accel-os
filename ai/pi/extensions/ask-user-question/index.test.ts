@@ -14,20 +14,17 @@ import type { QuestionnaireDialog } from "./dialog.ts";
 import { default as extension, showQuestionnaire, TOOL_NAME } from "./index.ts";
 import { normalizeQuestions, Parameters, type Result } from "./questionnaire.ts";
 
-const params = {
-  questions: [
-    {
-      id: "q",
-      prompt: "Which?",
-      options: [
-        { value: "a", label: "First" },
-        { value: "b", label: "Second" },
-      ],
-    },
+const question = {
+  id: "q",
+  prompt: "Which?",
+  options: [
+    { value: "a", label: "First" },
+    { value: "b", label: "Second" },
   ],
 };
+const params = { questions: [question] };
 const questions = normalizeQuestions(params);
-const theme = { fg: (_color: string, text: string) => text } as Theme;
+const theme = { fg: (_color: string, text: string) => text } as unknown as Theme;
 type Factory = (
   tui: TUI,
   theme: Theme,
@@ -85,7 +82,7 @@ function uiFixture(beforeFactory?: () => void): UiFixture {
 
 interface RegistrationFixture {
   tool: ToolDefinition<typeof Parameters, Result>;
-  emit: (name: string, mode: string) => void;
+  emit: (name: string, mode: string, hasUI?: boolean) => void;
   active: () => string[];
   deactivate: () => void;
 }
@@ -93,12 +90,15 @@ interface RegistrationFixture {
 function registrationFixture(): RegistrationFixture {
   let tool: ToolDefinition<typeof Parameters, Result> | undefined;
   let active = ["bash", TOOL_NAME];
-  const handlers = new Map<string, (event: unknown, ctx: { mode: string }) => void>();
+  const handlers = new Map<
+    string,
+    (event: unknown, ctx: { mode: string; hasUI: boolean }) => void
+  >();
   const pi = {
     registerTool(value: ToolDefinition<typeof Parameters, Result>) {
       tool = value;
     },
-    on(name: string, handler: (event: unknown, ctx: { mode: string }) => void) {
+    on(name: string, handler: (event: unknown, ctx: { mode: string; hasUI: boolean }) => void) {
       handlers.set(name, handler);
     },
     getActiveTools: () => active,
@@ -110,10 +110,10 @@ function registrationFixture(): RegistrationFixture {
   assert.ok(tool);
   return {
     tool,
-    emit(name, mode): void {
+    emit(name, mode, hasUI = mode === "tui"): void {
       const handler = handlers.get(name);
       assert.ok(handler);
-      handler({}, { mode });
+      handler({}, { mode, hasUI });
     },
     active: (): string[] => active,
     deactivate: (): void => {
@@ -131,7 +131,7 @@ test("registration is active, sequential and model-only without provider strict 
   assert.equal(tool.constrainedSampling, undefined);
 });
 
-test("non-TUI sessions hide the tool without restoring deliberate deactivation", () => {
+test("sessions without supported UI hide the tool without restoring deliberate deactivation", () => {
   for (const mode of ["rpc", "print", "json"]) {
     const fixture = registrationFixture();
     fixture.emit("session_start", mode);
@@ -140,12 +140,14 @@ test("non-TUI sessions hide the tool without restoring deliberate deactivation",
     assert.deepEqual(fixture.active(), ["bash"]);
   }
   const fixture = registrationFixture();
+  fixture.emit("session_start", "rpc", true);
+  assert.deepEqual(fixture.active(), ["bash", TOOL_NAME]);
   fixture.deactivate();
-  fixture.emit("before_agent_start", "tui");
+  fixture.emit("before_agent_start", "rpc", true);
   assert.deepEqual(fixture.active(), ["bash"]);
 });
 
-test("non-TUI execution reports an error instead of user cancellation", async () => {
+test("RPC execution without UI reports an error instead of user cancellation", async () => {
   const { tool } = registrationFixture();
   const fixture = uiFixture();
   const result = await tool.execute("call", params, undefined, undefined, {
@@ -155,6 +157,83 @@ test("non-TUI execution reports an error instead of user cancellation", async ()
   assert.equal(result.isError, true);
   assert.deepEqual(result.details, { status: "unavailable", answers: [] });
   assert.equal(fixture.calls(), 0);
+});
+
+const groupedParams = {
+  questions: [question, { ...question, id: "q2", prompt: "Why?" }],
+};
+
+function rpcContext(
+  ui: Pick<ExtensionToolContext["ui"], "select" | "input">,
+): ExtensionToolContext {
+  return { mode: "rpc", hasUI: true, ui } as ExtensionToolContext;
+}
+
+test("RPC presents questions in order and returns choice IDs and free text", async () => {
+  const { tool } = registrationFixture();
+  const calls: string[] = [];
+  const ctx = rpcContext({
+    async select(title, options) {
+      calls.push(title);
+      return title === "Which?"
+        ? options.find((option) => option.includes("Second"))
+        : options.find((option) => option.includes("Write my own"));
+    },
+    async input(title) {
+      calls.push(title);
+      return "A different reason";
+    },
+  });
+  const result = await tool.execute("call", groupedParams, undefined, undefined, ctx);
+  assert.deepEqual(calls, ["Which?", "Why?", "Why?"]);
+  assert.deepEqual(result.details, {
+    status: "submitted",
+    answers: [
+      { id: "q", prompt: "Which?", kind: "choice", value: "b", label: "Second" },
+      { id: "q2", prompt: "Why?", kind: "custom", text: "A different reason" },
+    ],
+  });
+});
+
+test("RPC cancellation during free-text input discards earlier answers", async () => {
+  const { tool } = registrationFixture();
+  const ctx = rpcContext({
+    async select(title, options) {
+      return title === "Which?"
+        ? options[0]
+        : options.find((option) => option.includes("Write my own"));
+    },
+    async input() {
+      return undefined;
+    },
+  });
+  const result = await tool.execute("call", groupedParams, undefined, undefined, ctx);
+  assert.deepEqual(result.details, { status: "cancelled", answers: [] });
+});
+
+test("RPC session shutdown aborts a pending selection without submitting answers", async () => {
+  const { tool, emit } = registrationFixture();
+  const ctx = rpcContext({
+    select(_title, _options, opts) {
+      assert.ok(opts?.signal);
+      const { signal } = opts;
+      return new Promise((resolve) => {
+        signal.addEventListener(
+          "abort",
+          () => {
+            resolve(undefined);
+          },
+          { once: true },
+        );
+      });
+    },
+    async input() {
+      assert.fail("input must not open after abort");
+    },
+  });
+  const pending = tool.execute("call", groupedParams, undefined, undefined, ctx);
+  emit("session_shutdown", "rpc", true);
+  assert.deepEqual((await pending).details, { status: "aborted", answers: [] });
 });
 
 test("invalid semantic input fails before the dialog opens", async () => {

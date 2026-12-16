@@ -18,16 +18,20 @@ test("buildPiArgs loads explicit extensions and preserves instructions and exclu
   ]);
 });
 
-test("both presets share the agent; only interactive loads terminal extensions", () => {
+test("both presets share the agent; only interactive loads terminal-only extensions", () => {
   const shared: ReadonlySet<string> = new Set(presets.default);
   const interactive = new Set(presets.interactive);
   assert.equal(interactive.size, presets.interactive.length);
   for (const name of presets.default) assert.ok(interactive.has(name));
-  for (const name of ["builtin:mcp", "builtin:codemode", "builtin:tool-search", "srcwalk-cli"]) {
+  for (const name of [
+    "builtin:mcp",
+    "builtin:codemode",
+    "builtin:tool-search",
+    "srcwalk-cli",
+    "ask-user-question",
+  ]) {
     assert.ok(shared.has(name));
   }
-  for (const name of ["ask-user-question", "agent-activity"] as const) {
-    assert.ok(!shared.has(name));
-    assert.ok(interactive.has(name));
-  }
+  assert.ok(!shared.has("agent-activity"));
+  assert.ok(interactive.has("agent-activity"));
 });

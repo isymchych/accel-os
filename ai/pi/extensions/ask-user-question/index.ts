@@ -1,5 +1,5 @@
 /**
- * Structured clarification questions for interactive Pi sessions.
+ * Structured clarification questions for terminal Pi and RPC clients.
  *
  * Offers authored choices and free text, preserving drafts until explicit
  * submission. Cancellation never submits partial decisions. The tool is
@@ -21,6 +21,7 @@ import {
 } from "../shared/notify.ts";
 import { QuestionnaireDialog } from "./dialog.ts";
 import {
+  type Answer,
   formatResult,
   normalizeQuestions,
   Parameters,
@@ -77,18 +78,62 @@ export async function showQuestionnaire(
   }
 }
 
+async function askViaRpc(
+  ui: ExtensionToolContext["ui"],
+  questions: readonly Question[],
+  signal: AbortSignal,
+): Promise<Result> {
+  const answers: Answer[] = [];
+  const custom = "Write my own";
+  const isAborted = (): boolean => signal.aborted;
+  for (const { id, prompt, options } of questions) {
+    if (isAborted()) return { status: "aborted", answers: [] };
+    // RPC returns display strings, so number choices even when their labels coincide.
+    const choices = options.map(
+      ({ label, description }, index) =>
+        `${index + 1}. ${label}${description ? ` — ${description}` : ""}`,
+    );
+    const selected = await ui.select(prompt, [...choices, custom], { signal });
+    if (isAborted()) return { status: "aborted", answers: [] };
+    if (selected === custom) {
+      let text: string | undefined;
+      do {
+        text = await ui.input(prompt, "Enter your answer", { signal });
+        if (isAborted()) return { status: "aborted", answers: [] };
+        if (text === undefined) return { status: "cancelled", answers: [] };
+      } while (!text.trim());
+      answers.push({ id, prompt, kind: "custom", text });
+    } else {
+      const option = selected === undefined ? undefined : options[choices.indexOf(selected)];
+      if (!option) return { status: "cancelled", answers: [] };
+      answers.push({ id, prompt, kind: "choice", value: option.value, label: option.label });
+    }
+  }
+  return { status: "submitted", answers };
+}
+
+function supportsQuestionnaire({
+  mode,
+  hasUI,
+}: Pick<ExtensionToolContext, "mode" | "hasUI">): boolean {
+  return mode === "tui" || (mode === "rpc" && hasUI);
+}
+
 export default function askUserQuestionExtension(pi: ExtensionAPI): void {
   let sessionAbort = new AbortController();
-  const hideWithoutTui = (_event: unknown, ctx: { mode: string }): void => {
-    if (ctx.mode !== "tui" && pi.getActiveTools().includes(TOOL_NAME)) {
+  const hideWithoutUi = (
+    _event: unknown,
+    ctx: Pick<ExtensionToolContext, "mode" | "hasUI">,
+  ): void => {
+    if (!supportsQuestionnaire(ctx) && pi.getActiveTools().includes(TOOL_NAME)) {
       pi.setActiveTools(pi.getActiveTools().filter((name) => name !== TOOL_NAME));
     }
   };
   pi.on("session_start", (event, ctx) => {
     sessionAbort = new AbortController();
-    hideWithoutTui(event, ctx);
+    hideWithoutUi(event, ctx);
   });
-  pi.on("before_agent_start", hideWithoutTui);
+  pi.on("before_agent_start", hideWithoutUi);
   pi.on("session_shutdown", () => {
     sessionAbort.abort();
   });
@@ -118,7 +163,7 @@ export default function askUserQuestionExtension(pi: ExtensionAPI): void {
       idempotentHint: false,
     },
     async execute(_toolCallId, params, signal, _onUpdate, ctx) {
-      if (ctx.mode !== "tui") {
+      if (!supportsQuestionnaire(ctx)) {
         const details: Result = { status: "unavailable", answers: [] };
         return { content: [{ type: "text", text: formatResult(details) }], details, isError: true };
       }
@@ -126,7 +171,11 @@ export default function askUserQuestionExtension(pi: ExtensionAPI): void {
       const signals = [sessionAbort.signal, signal ?? ctx.signal].filter(
         (value): value is AbortSignal => value !== undefined,
       );
-      const details = await showQuestionnaire(ctx, questions, AbortSignal.any(signals));
+      const combinedSignal = AbortSignal.any(signals);
+      const details =
+        ctx.mode === "rpc"
+          ? await askViaRpc(ctx.ui, questions, combinedSignal)
+          : await showQuestionnaire(ctx, questions, combinedSignal);
       return { content: [{ type: "text", text: formatResult(details) }], details };
     },
     renderCall(args, theme) {
