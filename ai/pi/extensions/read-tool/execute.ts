@@ -853,7 +853,7 @@ export async function executeReadTool(
     maxBytes: DEFAULT_MAX_BYTES,
   };
   const targetDetails: ReadTargetDetails[] = [];
-  const images: AgentToolResult<unknown>["content"] = [];
+  const content: AgentToolResult<EnhancedReadDetails>["content"] = [];
   const outputChunks: string[] = [];
 
   for (const [index, target] of params.targets.entries()) {
@@ -869,8 +869,11 @@ export async function executeReadTool(
       budget,
     );
     targetDetails.push(output.details);
-    images.push(...output.images);
     outputChunks.push(output.text);
+    if (output.images.length > 0) {
+      content.push({ type: "text", text: outputChunks.join("\n\n") }, ...output.images);
+      outputChunks.length = 0;
+    }
     remainingBudget.maxLines = Math.max(
       0,
       remainingBudget.maxLines - countOutputLines(output.text),
@@ -881,8 +884,11 @@ export async function executeReadTool(
     );
   }
 
+  if (outputChunks.length > 0) {
+    content.push({ type: "text", text: outputChunks.join("\n\n") });
+  }
   return {
-    content: [{ type: "text", text: outputChunks.join("\n\n") }, ...images],
+    content,
     details: {
       targets: targetDetails,
       ...(directoryBudget.limitReached ? { directoryEntryLimitReached: true } : {}),

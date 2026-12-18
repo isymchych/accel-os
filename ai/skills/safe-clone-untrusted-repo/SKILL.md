@@ -2,41 +2,35 @@
 name: safe-clone-untrusted-repo
 description:
   Retrieve external Git repositories or inspect potentially untrusted source with bounded,
-  static-only procedures. Cloning, fetching, and updating require an explicit request or approval.
-  Not needed for routine reads of an already trusted local checkout.
+  static-only procedures. Not needed for routine reads of an already trusted local checkout.
 ---
 
 # Safe Clone of an Untrusted Repository
 
 ## Scope
 
-A request to analyze a repository permits local static inspection, not downloading it. Clone, fetch,
-or update only when explicitly requested or approved. If upstream source would help, explain what
-evidence is missing locally and ask first. Keep approved history/ref fetches bounded to the
-inspection goal.
+For static investigation, you may clone into a fresh temporary directory without separate approval.
+Limit retrieval to the source and history needed for the question. Fetching into or updating an
+existing user repository requires an explicit request or approval.
 
-Loading this skill grants no permission. Ask if the repository or goal is ambiguous. Ask before
-expanding the goal, adding sources, substantial downloads, submodules, or LFS downloads; explain
-what is needed and why.
+Ask if the repository or goal is ambiguous. Ask before expanding the goal, adding sources, or
+downloading substantial amounts of data, submodules, or LFS objects. Explain what is needed and why.
 
 ## Retrieve
 
-Use `~/temp/sources/<owner>/<repo>/` on demand. Before reusing an existing copy, verify its origin
-and revision. Do not overwrite or automatically update it; ask if it belongs to another repository
-or is unsuitable.
-
-For a missing clone, set `repo_url` to the approved URL and replace the placeholders:
+Set `repo_url` to the source URL. Remove the temporary directory after inspection, including on
+failure.
 
 ```bash
-repo_dir="$HOME/temp/sources/<owner>/<repo>"
-mkdir -p -- "$(dirname -- "$repo_dir")"
+repo_dir="$(mktemp -d)" || exit 1
 GIT_LFS_SKIP_SMUDGE=1 git -c core.hooksPath=/dev/null clone \
   --template= --depth=1 --no-recurse-submodules \
   --config core.hooksPath=/dev/null -- "$repo_url" "$repo_dir"
 ```
 
-Keep hooks disabled for reused clones too. This assumes trusted local Git configuration (including
-checkout filters) and transport; it is not a sandbox.
+If inspecting an existing clone, verify its origin and revision and keep hooks disabled. This
+procedure assumes trusted local Git configuration (including checkout filters) and transport; it is
+not a sandbox.
 
 ## Inspect
 

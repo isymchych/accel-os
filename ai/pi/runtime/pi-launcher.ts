@@ -14,7 +14,9 @@ export function buildPiArgs(
   extensions: readonly string[],
   { discoverExtensions = false }: PiLaunchOptions = {},
 ): string[] {
-  const args = ["--append-system-prompt", path.join(accelOs, "ai", "SYSTEM.md")];
+  const prompt = path.join(accelOs, "ai", "SYSTEM.md");
+  // An explicit empty append keeps Pi from discovering APPEND_SYSTEM.md.
+  const args = ["--system-prompt", prompt, "--append-system-prompt", ""];
   if (!discoverExtensions) args.unshift("--no-extensions");
   for (const extension of extensions) {
     args.push(

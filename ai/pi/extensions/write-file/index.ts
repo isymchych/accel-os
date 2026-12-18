@@ -98,13 +98,11 @@ export default function writeFileExtension(pi: ExtensionAPI): void {
     exposure: "codemode",
     label: "write_file",
     description:
-      "Write a full file in create or replace mode. Missing parent directories are created automatically.",
+      "Write a complete file, creating missing parent directories. create requires a new path; replace requires an existing file.",
     promptSnippet: "Write complete file contents with explicit create or replace intent",
     promptGuidelines: [
       "Use write_file when you already know the complete desired contents of a file.",
-      "Set mode=create only when the file must not already exist.",
-      "Set mode=replace only when the file must already exist and you want to replace its full contents.",
-      "Use apply_patch instead for localized edits, moves, deletes, or multi-file patch-style changes.",
+      "Use apply_patch instead for localized edits, moves, deletes, or multi-file patches.",
     ],
     parameters: writeFileSchema,
     constrainedSampling: STRICT_JSON_SCHEMA_SAMPLING,

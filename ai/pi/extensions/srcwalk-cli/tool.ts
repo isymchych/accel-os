@@ -83,25 +83,29 @@ export const srcwalkDiscoverSchema = Type.Object(
       Type.Enum(["any", "all"] as const, {
         type: "string",
         description:
-          "Match any comma-separated term or require same-file co-occurrence of all terms.",
+          "Match any comma-separated term; use all for same-file co-occurrence of symbols or text.",
       }),
     ),
     scopes: Type.Optional(
       Type.Array(Type.String(), {
         minItems: 1,
         description:
-          "Search roots. Multiple roots are supported only for symbol discovery; other modes require one.",
+          "Search roots. Set kind=symbol explicitly for multiple roots; otherwise use one root.",
       }),
     ),
     expand: Type.Optional(
       Type.Integer({
         minimum: 0,
-        description: "Expand source context for the top N matches; capped at 5.",
+        description:
+          "Expand the top N matches (max 5). For file searches, match=all, or comma-separated text alternatives, omit expand and read selected hits separately.",
       }),
     ),
     exclude: Type.Optional(Type.String({ description: "Exclude matching files from evidence." })),
     filter: Type.Optional(
-      Type.String({ description: "Filter results using srcwalk field:value qualifiers." }),
+      Type.String({
+        description:
+          "Use field:value qualifiers. For file searches, narrow the query glob instead.",
+      }),
     ),
     artifact: artifactSchema,
     budget: budgetSchema,
@@ -234,7 +238,8 @@ export const srcwalkReviewSchema = Type.Object(
   {
     target: Type.Optional(
       Type.String({
-        description: "Known function/line target or explicit Git revision range.",
+        description:
+          "Omit for working tree or staged changes. Use a Git revision range for change review, or a function/line for local review (omit limit and offset).",
       }),
     ),
     repository: Type.Optional(
@@ -243,7 +248,9 @@ export const srcwalkReviewSchema = Type.Object(
       }),
     ),
     scope: Type.Optional(
-      Type.String({ description: "Optional path within the selected repository to review." }),
+      Type.String({
+        description: "One path within the repository. Use glob scopes only for change review.",
+      }),
     ),
     staged: Type.Optional(Type.Boolean({ description: "Review staged changes only." })),
     artifact: artifactSchema,

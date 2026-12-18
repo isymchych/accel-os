@@ -70,9 +70,12 @@ proceeding.
 Where feasible, demonstrate the failure before the correction and its absence afterward, and check
 affected behavior. Add regression coverage when requested or when it protects against a concrete,
 consequential recurrence risk not adequately covered by existing verification and its value
-justifies maintenance cost. Use `$ACCEL_OS/ai/skills/test-design/SKILL.md` when choosing meaningful
-assertions, independent expectations, or a difficult test seam needs substantive design or review. A
-passing suite alone does not establish that the reported failure is resolved. State what was
+justifies maintenance cost.
+
+Use `$ACCEL_OS/ai/skills/test-design/SKILL.md` when writing, changing, removing, or reviewing tests
+or assessing coverage. Skip it when only running or formatting existing tests.
+
+A passing suite alone does not establish that the reported failure is resolved. State what was
 verified and what remains untested; do not claim broader recurrence prevention than the evidence
 supports.
 

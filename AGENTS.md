@@ -3,11 +3,7 @@
 ## Project Structure & Module Organization
 
 - `firefox/` holds `user.js` prefs; outside chezmoi because profile IDs vary.
-- `docs/` contains platform notes (`docs/linux`, `docs/mac`); keep secrets out and reference
-  `.chezmoidata` instead.
-- `dotfiles/scripts/` holds dotfiles checks, formatting helpers, and host verification.
-- `packages/commands/` is the private pnpm workspace for installed Node TypeScript `mb-*` commands.
-- `ai/` holds skills and automation for coding agents (Codex, Pi).
+- Keep secrets out of platform notes in `docs/`; reference `.chezmoidata` instead.
 
 ### dotfiles/
 
@@ -30,10 +26,6 @@
 - `chezmoi apply` — sync confirmed updates; pair with `--include`/`--exclude` to scope risky runs.
 - `chezmoi doctor` — verify environment readiness after dependency changes.
 - `chezmoi data` — inspect template inputs before editing `.tmpl` files.
-- Run the smallest checks that verify the changed behavior and affected contracts. Broaden
-  validation only when targeted checks leave a concrete integration risk unverified. Supporting
-  changes to ignore rules, documentation, or dependency declarations do not by themselves justify
-  broader checks. Do not rerun checks without a relevant change.
 - `just check` — run the full repository verification suite.
 - `just check-ai`, `just check-commands`, `just check-dotfiles` — run area verification suites.
 - `just fmt` / `just fmt-check` — format or verify all supported source formats.
@@ -73,8 +65,7 @@
   `MESSAGE`. Logging is best-effort, so missing records do not prove a command never ran.
 - Reuse command infrastructure in `packages/commands/lib/`. Keep command-specific events and context
   in the owning command.
-- Installed commands target Linux; do not add speculative cross-platform support or recovery
-  machinery.
+- Installed commands target Linux.
 - Run scripts directly with Node's native TypeScript type stripping; do not add a build step unless
   explicitly needed.
 - Keep `dotfiles/tsconfig.json` and `packages/commands/tsconfig.json` aligned with Node type
@@ -104,7 +95,6 @@
 
 ## Testing Guidelines
 
-- Run `shellcheck bin/<script>` (or `bash -n`) before committing shell changes.
 - Execute `chezmoi diff` and `chezmoi apply --dry-run` on macOS and Linux when touching
   OS-conditional templates.
 - For Node shims, invoke the wrapped tool (`pnpm run lint`, etc.) to confirm path resolution.
@@ -160,12 +150,12 @@
 - When inspecting installed Pi package APIs in this repo, start from
   `ai/pi/node_modules/@earendil-works/*/dist/*.d.ts`. Pagoda integrates directly through the Pi SDK
   in `ai/pagoda/src/backend/pi/session.ts`, independently of the terminal launcher. Dependencies are
-  linked per workspace; exclude `*.map` because sourcemaps make compiled output noisy.
+  linked per workspace.
 - Declare tools required by dotfiles in the canonical package inventory. Update platform setup
   guides when manual setup or maintenance steps change, or existing instructions become incorrect.
   Managed configuration changes alone do not justify adding documentation.
-- Before formatting files, inspect the repository's declared formatter and scripts, then use that
-  formatter through its existing scripts or `pnpm exec`. Do not download undeclared formatters.
+- Use declared formatters through existing scripts or `pnpm exec`. Do not download undeclared
+  formatters.
 - When debugging behavior in a live Emacs session, suggest running `M-x server-start` so
   `emacsclient` can inspect the actual buffers, windows, modes, and effective keybindings.
 
@@ -207,21 +197,18 @@
 
 ## Pi Configuration
 
-- For Pi questions, inspect `~/temp/sources/earendil-works/pi/` when present—not just its revision.
-  Use installed declarations for installed APIs and checkout docs, source, and tests for behavior
-  and package comparisons. Verify version alignment, disclose mismatches, and prefer local evidence
-  over upstream docs unless freshness matters.
-- Pi config in this repo lives under `ai/pi/` and is the source of truth for this machine.
-- Local Pi session transcripts are under `ai/pi/sessions/`; look up the session ID in filenames
-  when investigating behavior from a past run.
-- Edit `ai/pi/` for Pi settings, models, and keybindings, including files such as
-  `ai/pi/settings.json`, `ai/pi/models.json`, and `ai/pi/keybindings.json`.
+- Edit Pi settings, models, and keybindings in `ai/pi/`. It is both the source of truth and the live
+  configuration because `dotfiles/dot_zshenv_tools` defaults `PI_CODING_AGENT_DIR` there. Edit
+  `~/.pi/agent/*` only for explicitly requested one-off live changes.
+- Local Pi session transcripts are under `ai/pi/sessions/`; look up the session ID in filenames when
+  investigating behavior from a past run.
+- When recent sessions can shed light on recurring agent behavior, use `just analyze-ai --limit 100`
+  to summarize them. Inspect individual transcripts to investigate causes; aggregate metrics alone
+  can't establish them.
+- Use `just eval-ai` to preview controlled behavioral evaluations.
 - When adding a new Pi tool that should be agent-callable by default, register its extension in
   `ai/pi/runtime/pi-launcher.ts`; terminal Pi disables extension auto-discovery. That file also owns
   the `--exclude-tools` list for superseded built-in tools.
-- Do not edit `~/.pi/agent/*` unless the user explicitly asks for a one-off live change there.
-- On this machine, `ai/pi/` is also the live Pi config because `dotfiles/dot_zshenv_tools` defaults
-  `PI_CODING_AGENT_DIR` to that path.
 - For local MCP servers in `ai/pi/mcp.json`, prefer repo-local package binaries over `pnpm dlx`; use
   the package's public bin name, set `cwd` to `${ACCEL_OS}/ai/pi`, and extend `PATH` with
   `${ACCEL_OS}/ai/pi/node_modules/.bin` and `${ACCEL_OS}/node_modules/.bin` so the server and pinned
@@ -243,7 +230,3 @@
 
 - Current host OS: Arch Linux (ID=arch).
 - DE/WM: Sway (Wayland).
-
-# Tips
-
-- download small files to tmp folder instead of repeated web fetches

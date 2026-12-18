@@ -1,4 +1,6 @@
 const agent = [
+  // Add structured guidance before extensions that append to the rendered prompt.
+  "tool-guidance",
   "builtin:mcp",
   "builtin:codemode",
   "builtin:tool-search",

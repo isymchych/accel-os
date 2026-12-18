@@ -1,16 +1,21 @@
 /**
  * Replace Pi's built-in `bash` tool with a shell execution wrapper owned by this config.
  *
- * The wrapper keeps Pi's built-in execution/result rendering behavior while giving us a
- * stable local place to add shell-tool capabilities. Today it adds per-call `cwd` support.
+ * Keep Pi's execution, live updates and raw logs. Resolve per-call cwd and summarize
+ * repetitive progress and oversized output in the final text only.
  */
 import { stat } from "node:fs/promises";
 import { homedir } from "node:os";
 import path from "node:path";
+import { stripVTControlCharacters } from "node:util";
 
 import {
   createBashToolDefinition,
+  DEFAULT_MAX_BYTES,
+  DEFAULT_MAX_LINES,
   defineTool,
+  truncateHead,
+  truncateTail,
   type AgentToolResult,
   type AgentToolUpdateCallback,
   type BashToolDetails,
@@ -21,6 +26,8 @@ import {
 } from "@earendil-works/pi-coding-agent";
 import { Text } from "@earendil-works/pi-tui";
 import { Type, type Static } from "typebox";
+
+import { isRecord } from "../../shared/guards.ts";
 
 export const shellToolSchema = Type.Object(
   {
@@ -118,6 +125,51 @@ function renderCall(
   return text;
 }
 
+function collapseProgress(text: string): string {
+  if (!text.includes("%")) return text;
+
+  // Only collapse consecutive updates of the same meter. Plain percentages
+  // need carriage-return redraws; newline-delimited data may be measurements.
+  const percent = /(?<![\d.])\d{1,3}(?:\.\d{1,2})?%/u;
+  const bar = /\[[#=><. \u2580-\u259f-]+\]|\|[#=><. \u2580-\u259f-]+\|/u;
+  const chunks: string[] = [];
+  let previous: string | undefined;
+  let redraw = false;
+  for (const [chunk, line, ending] of text.matchAll(/([^\r\n]*)(\r\n?|\n|$)/gu)) {
+    if (!chunk) break;
+    const plain = stripVTControlCharacters(line ?? "");
+    const hasBar = bar.test(plain);
+    const meter = hasBar
+      ? plain.replace(bar, "[]").replace(/\[\]\s*\d+\/(\d+)\s*\[\d+:[^\]]*\]$/u, "[]/$1")
+      : plain;
+    const key = percent.test(meter) ? meter.replace(percent, "%").trim() : undefined;
+    if (key !== undefined && key === previous && (redraw || hasBar)) {
+      chunks.pop();
+    }
+    chunks.push(chunk);
+    previous = key;
+    redraw = ending === "\r";
+  }
+  return chunks.join("");
+}
+
+function summarizeOutput(output: string): string {
+  const text = collapseProgress(output);
+  if (!truncateHead(text).truncated) return text;
+
+  const maxBytes = Math.floor(DEFAULT_MAX_BYTES / 3);
+  const maxLines = Math.floor(DEFAULT_MAX_LINES / 3);
+  const head = truncateHead(text, { maxBytes, maxLines });
+  const start = head.firstLineExceedsLimit
+    ? new TextDecoder().decode(Buffer.from(text).subarray(0, maxBytes), { stream: true })
+    : head.content;
+  const tail = truncateTail(text, {
+    maxBytes: DEFAULT_MAX_BYTES - Buffer.byteLength(start),
+    maxLines: DEFAULT_MAX_LINES - Math.max(1, head.outputLines),
+  });
+  return `${start}\n[... middle omitted ...]\n${tail.content}`;
+}
+
 export async function executeShellTool(
   toolCallId: string,
   params: ShellToolParams,
@@ -129,7 +181,7 @@ export async function executeShellTool(
   await assertDirectory(commandCwd);
 
   const bashTool = createBashToolDefinition(commandCwd);
-  return bashTool.execute(
+  const result = await bashTool.execute(
     toolCallId,
     params.timeout === undefined
       ? { command: params.command }
@@ -139,6 +191,25 @@ export async function executeShellTool(
     // Pi prioritizes the execution context's cwd over the factory's fallback.
     { ...ctx, cwd: commandCwd },
   );
+
+  // Pi's display snapshot only has the tail. Its bounded structured output
+  // includes both ends unless saving the full log failed.
+  const data = result.structuredContent;
+  if (
+    !isRecord(data) ||
+    typeof data["output"] !== "string" ||
+    typeof data["exit_code"] !== "number" ||
+    result.details?.fullOutputError
+  ) {
+    return result;
+  }
+  const output = data["output"];
+  if (!output || (!result.details?.truncation && !output.includes("%"))) return result;
+
+  let text = summarizeOutput(output);
+  if (result.details?.fullOutputPath) text += `\n\n[Full output: ${result.details.fullOutputPath}]`;
+  if (result.isError) text += `\n\nCommand exited with code ${data["exit_code"]}`;
+  return { ...result, content: [{ type: "text", text }] };
 }
 
 export default function shellToolExtension(pi: ExtensionAPI): void {
@@ -150,13 +221,10 @@ export default function shellToolExtension(pi: ExtensionAPI): void {
     name: "bash",
     label: "bash",
     description:
-      "Execute a bash command. Returns stdout and stderr. Output is truncated to the last 2000 lines or 50KB. Optionally provide timeout in seconds and cwd for the command working directory.",
+      "Execute Bash. Combined stdout/stderr collapses repeated progress and shows both ends beyond 2000 lines or 50KB.",
     promptSnippet: "Execute bash commands with optional per-command cwd",
     promptGuidelines: [
-      "Each bash call starts in the session working directory unless `cwd` is provided; shell directory changes do not persist across calls.",
-      "Relative bash cwd values resolve from the session working directory.",
-      "Do not infer the working directory from the files or subproject currently being discussed.",
-      "For commands that belong to a nested project, set `cwd` explicitly instead of prefixing the command with `cd ... &&`.",
+      "Directory changes do not persist between bash calls. For nested projects, set `cwd` explicitly instead of using `cd ... &&`. Never infer the working directory from the files or project under discussion.",
     ],
     parameters: shellToolSchema,
     execute: executeShellTool,

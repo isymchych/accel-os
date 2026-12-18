@@ -175,12 +175,9 @@ test("tool exposes OpenAI Lark constrained sampling grammar", () => {
     variants: { openai_lark: APPLY_PATCH_LARK_GRAMMAR },
   });
   assert.deepEqual((registeredTool as { promptGuidelines?: unknown }).promptGuidelines, [
-    "Use apply_patch for hunk-based edits, renames, adds, deletes, and context-based updates.",
-    "Keep each patch to one cohesive, reviewable batch; prefer at most 3 updated files or 6 update chunks when operations are independent.",
-    "After a formatter, generator, or other state-changing command touches target files, reread or inspect those files before constructing another patch.",
-    "Pass the full patch text in apply_patch.input.",
-    "apply_patch accepts relative or absolute file paths in patch headers.",
-    "Operations run in patch order; repeated paths are allowed, and each operation sees the results of earlier operations.",
+    "Use apply_patch for context-based edits, renames, additions, and deletions.",
+    "Keep each apply_patch call cohesive and reviewable; prefer at most 3 updated files or 6 update chunks when operations are independent.",
+    "After a formatter, generator, or other command changes target files, inspect them before preparing another apply_patch call.",
     "apply_patch rejects symbolic-link targets, add or move destinations that exist at that step, and move-only updates.",
   ]);
 });

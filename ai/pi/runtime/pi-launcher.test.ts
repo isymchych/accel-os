@@ -7,8 +7,10 @@ import { presets } from "./presets.ts";
 test("buildPiArgs loads explicit extensions and preserves instructions and exclusions", () => {
   assert.deepEqual(buildPiArgs("/repo", ["builtin:codemode", "srcwalk-cli"]), [
     "--no-extensions",
-    "--append-system-prompt",
+    "--system-prompt",
     "/repo/ai/SYSTEM.md",
+    "--append-system-prompt",
+    "",
     "--extension",
     "builtin:codemode",
     "--extension",
@@ -24,6 +26,7 @@ test("both presets share the agent; only interactive loads terminal-only extensi
   assert.equal(interactive.size, presets.interactive.length);
   for (const name of presets.default) assert.ok(interactive.has(name));
   for (const name of [
+    "tool-guidance",
     "builtin:mcp",
     "builtin:codemode",
     "builtin:tool-search",

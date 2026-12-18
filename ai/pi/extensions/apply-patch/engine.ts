@@ -1,3 +1,5 @@
+import { truncateHead } from "@earendil-works/pi-coding-agent";
+
 import {
   applyPatchOperation,
   buildApplyPatchResult,
@@ -142,6 +144,7 @@ export async function executeApplyPatchTool(
     const appliedFiles: string[] = [];
     const failures: ApplyPatchResult["failures"] = [];
     const appliedPreviewFiles: ApplyPatchPreview["files"] = [];
+    const fuzzyPreviewFiles: ApplyPatchPreview["files"] = [];
     const appliedChangedLines: Array<{ firstChangedLine?: number }> = [];
     let fuzz = 0;
 
@@ -158,6 +161,9 @@ export async function executeApplyPatchTool(
         summaries.push(success.summary);
         appliedFiles.push(success.appliedFile);
         appliedPreviewFiles.push(success.previewFile);
+        if (success.fuzz > 0) {
+          fuzzyPreviewFiles.push(success.previewFile);
+        }
         appliedChangedLines.push(
           success.firstChangedLine === undefined
             ? {}
@@ -176,15 +182,22 @@ export async function executeApplyPatchTool(
     const firstChangedLine = buildFirstChangedLine(appliedChangedLines);
     const details = buildDetails(diff, preview, result, firstChangedLine);
 
-    if (failures.length > 0) {
-      return {
-        content: [{ type: "text", text: formatFailureMessage(result) }],
-        details,
-      };
+    let text = failures.length > 0 ? formatFailureMessage(result) : formatSuccessMessage(result);
+    if (fuzzyPreviewFiles.length > 0) {
+      const fuzzyDiff = truncateHead(buildCombinedDiff(fuzzyPreviewFiles), {
+        maxLines: 60,
+        maxBytes: 4096,
+      });
+      text += fuzzyDiff.content
+        ? `\n\nActual changes for operations that matched fuzzily:\n${fuzzyDiff.content}`
+        : "\n\nApplied with fuzzy matching.";
+      if (fuzzyDiff.truncated) {
+        text += "\n[Diff truncated; read the affected files for more context.]";
+      }
     }
 
     return {
-      content: [{ type: "text", text: formatSuccessMessage(result) }],
+      content: [{ type: "text", text }],
       details,
     };
   });

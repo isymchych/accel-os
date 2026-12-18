@@ -15,7 +15,8 @@ When I ask a question, I want discussion or planning, not a change of state. Tha
 fix this bug?" even though it often implies a request to act. I expect the agent to investigate as
 needed without making changes, answer the question, and wait for an explicit, scoped imperative such
 as "fix it" or "implement" before acting. This distinction is deliberate, not friction to eliminate
-in future prompt revisions.
+in future prompt revisions. Disposable research artifacts such as temporary clones are fine during
+investigation.
 
 - Permission to implement locally doesn't include permission to publish, push, send, or change
   shared systems.

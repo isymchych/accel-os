@@ -1,9 +1,9 @@
 ---
 name: test-design
 description:
-  Design or review tests when choosing meaningful assertions, independent expectations, or a
-  difficult test seam requires substantive reasoning. Use for test-quality assessments, not routine
-  test maintenance or running existing checks.
+  Use before proposing, designing, writing, changing, removing, or reviewing tests, or assessing
+  test coverage or whether a test is worth adding. Applies even as part of a broader task. Not for
+  running or formatting existing tests alone.
 ---
 
 # Test Design

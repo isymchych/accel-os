@@ -58,6 +58,11 @@ check-ai:
   pnpm --filter './ai/*' run typecheck
   pnpm --filter './ai/*' test
 
+# Analyze recorded Pi sessions locally without inference.
+[positional-arguments]
+analyze-ai *args:
+  @pnpm exec node ai/pi/runtime/trajectories.ts "$@"
+
 # Preview or explicitly run selected Pi evaluations, or compare saved runs.
 [positional-arguments]
 eval-ai *args:

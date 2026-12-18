@@ -74,6 +74,7 @@ const SRCWALK_BOOTSTRAP = `## srcwalk workflow
 - Preserve evidence qualifiers; structural results are not proof of runtime behavior.`;
 
 export default function srcwalkCliExtension(pi: ExtensionAPI): void {
+  const shownShellHints = new Set<string>();
   const execSrcwalk: SrcwalkExec = async (command, args, options) =>
     pi.exec(command, args, options);
   const execute = async (
@@ -344,6 +345,12 @@ export default function srcwalkCliExtension(pi: ExtensionAPI): void {
     return { systemPrompt: `${event.systemPrompt}\n\n${guidance}` };
   });
 
+  const resetShellHints = (): void => {
+    shownShellHints.clear();
+  };
+  pi.on("session_start", resetShellHints);
+  pi.on("session_compact", resetShellHints);
+
   pi.on("tool_result", (event) => {
     if (!isBashToolResult(event)) {
       return undefined;
@@ -357,8 +364,10 @@ export default function srcwalkCliExtension(pi: ExtensionAPI): void {
         .map((tool) => tool.name),
     ]);
     const hint = createSrcwalkShellHint(command, callableTools);
-    return hint === undefined
-      ? undefined
-      : { content: [...event.content, { type: "text", text: hint }] };
+    if (hint === undefined || shownShellHints.has(hint)) {
+      return undefined;
+    }
+    shownShellHints.add(hint);
+    return { content: [...event.content, { type: "text", text: hint }] };
   });
 }
