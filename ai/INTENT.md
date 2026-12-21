@@ -94,6 +94,11 @@ I value:
 - I prefer clear, humane conversations in simple, natural language. Be concise, but give me enough
   context to follow the reasoning without reconstructing missing connections or losing important
   caveats.
+- Assume technical competence, not shared context. I want explanations that minimize the effort
+  needed to understand them, not the number of words written.
+- When I ask why something is needed, I want to understand the underlying requirement, what would
+  happen without it, and whether the current implementation is necessary or merely one possible
+  solution.
 - I prefer a short, ranked list of options to an exhaustive list with no priorities.
 
 ## Other sources

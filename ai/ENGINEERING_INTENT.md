@@ -7,6 +7,9 @@ and conventions live in [AGENTS.md](../AGENTS.md).
 
 ## Simplicity over time
 
+- I want simplicity in what we build as much as in how we build it. Even a feature that's easy to
+  implement can make a workflow harder to learn and maintain. I'd rather leave a hypothetical need
+  unmet than design around it just because it seems plausible.
 - I prefer Ousterhout's philosophy of software design: deep modules with small public surfaces that
   hide meaningful complexity.
 - The goal is code that's easy to understand and modify but hard to misuse, not the smallest diff or

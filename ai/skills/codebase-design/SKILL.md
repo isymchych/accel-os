@@ -8,8 +8,9 @@ description:
 
 # Codebase Design
 
-Find the simplest approach that meets the agreed outcome. A design can reveal technical constraints;
-it cannot create product requirements or expand the authorized scope.
+An open-ended request for ideas or a redesign invites you to reconsider the approach, not to expand
+the desired outcome. A design can reveal technical constraints; it cannot create product
+requirements or expand the authorized scope.
 
 ## Identify the decision
 
@@ -24,9 +25,9 @@ Reuse established evidence. Trace the relevant behavior far enough to identify w
 callers rely on, and where the change would fit. Distinguish contracts from incidental details of
 the current implementation.
 
-Start with the smallest credible change. Could existing capabilities meet the goal, perhaps by
-removing a step? Justify new state, interfaces, or dependencies by a need the current system cannot
-meet.
+Find the smallest change in behavior that meets the goal, then the simplest way to deliver it. Could
+you reuse an existing workflow or remove a step? A local change or no change may be enough.
+Introduce new state, interfaces, or dependencies only where the current system falls short.
 
 ## Compare when it matters
 
@@ -39,6 +40,9 @@ feasibility remains uncertain, explain the smallest experiment that would settle
 result affects the choice. Obtain authorization before any state-changing experiment.
 
 ## Recommendation
+
+Before recommending a design, consider what you could leave out without compromising the outcome or
+existing contracts. Question proposed features and interactions as well as the code behind them.
 
 For design discussions, recommend a direction inline and explain the deciding trade-off. Distinguish
 verified behavior from assumptions. Ask only when a consequential choice needs user input and

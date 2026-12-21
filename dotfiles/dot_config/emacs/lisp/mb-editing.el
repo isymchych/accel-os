@@ -49,6 +49,7 @@
   :defer 1
   :diminish flyspell-mode
   :init
+  (setq-default flyspell-check-changes t)
   (when (executable-find "aspell")
     (setq ispell-program-name "aspell") ; use aspell instead of ispell
     (setq ispell-dictionary "en_GB")

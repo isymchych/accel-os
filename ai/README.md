@@ -367,6 +367,7 @@ Why not containers:
 - <https://github.com/addyosmani/agent-skills/blob/main/skills/frontend-ui-engineering/SKILL.md>
 - <https://github.com/pbakaus/impeccable>
 - <https://github.com/nextlevelbuilder/ui-ux-pro-max-skill>
+- <https://github.com/LeoStehlik/no-slop-ui>
 
 ## Browsers
 
@@ -378,3 +379,6 @@ Why not containers:
 
 - <https://github.com/vercel-labs/agent-browser> - browser controlled from CLI for agents
 - <https://github.com/HazAT/ultimate> - pi-durable-based AI workspace
+- <https://github.com/amosblomqvist/learnharness> - harness for learning
+- <https://github.com/baarai/artex> - pentest harness
+- <https://github.com/KeygraphHQ/shannon> - pentest harness
