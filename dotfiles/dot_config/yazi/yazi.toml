@@ -24,26 +24,9 @@ emacs = [{ run = "emacs %s", desc = "Open in Emacs GUI", orphan = true }]
 
 [open]
 prepend_rules = [
-  { url = "*.md", use = [
-    "nvim",
-    "md-preview",
-    "emacs",
-  ] },
-  { url = "*.markdown", use = [
-    "nvim",
-    "md-preview",
-    "emacs",
-  ] },
-  { mime = "image/*", use = [
-    "imv",
-    "open",
-  ] },
-  { mime = "video/*", use = [
-    "mpv",
-    "play",
-  ] },
-  { mime = "text/*", use = [
-    "nvim",
-    "emacs",
-  ] },
+  { url = "*.md", use = ["nvim", "md-preview", "emacs"] },
+  { url = "*.markdown", use = ["nvim", "md-preview", "emacs"] },
+  { mime = "image/*", use = ["imv", "open"] },
+  { mime = "video/*", use = ["mpv", "play"] },
+  { mime = "text/*", use = ["nvim", "emacs"] },
 ]

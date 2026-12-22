@@ -20,7 +20,7 @@ export class QuestionnaireDialog {
   public editor: Editor;
   private hasFocus = false;
   private readonly tui: TUI;
-  private readonly theme: Theme;
+  private readonly theme: Pick<Theme, "fg">;
   private readonly keybindings: KeybindingsManager;
   private readonly done: (result: Result) => void;
   private readonly cleanup: () => void;
@@ -33,7 +33,7 @@ export class QuestionnaireDialog {
   public constructor(
     questions: readonly Question[],
     tui: TUI,
-    theme: Theme,
+    theme: Pick<Theme, "fg">,
     keybindings: KeybindingsManager,
     done: (result: Result) => void,
     cleanup: () => void = (): void => {},

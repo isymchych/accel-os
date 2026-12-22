@@ -15,7 +15,8 @@ import { readToolSchema, type ReadToolInput } from "./schema.ts";
 
 const toolCache = new Map<string, ReturnType<typeof createReadToolDefinition>>();
 type SummaryStatus = "success" | "warning";
-type ThemeBg = Parameters<Theme["bg"]>[0];
+type ReadTheme = Pick<Theme, "fg" | "bg" | "bold">;
+type ThemeBg = Parameters<ReadTheme["bg"]>[0];
 
 interface CollapsedSummary {
   status: SummaryStatus;
@@ -39,7 +40,7 @@ interface RenderContextLike {
 }
 
 interface CollapsedHeaderComponent extends Component {
-  setTheme: (theme: Theme) => void;
+  setTheme: (theme: ReadTheme) => void;
   setBackground: (background: ThemeBg) => void;
   setContentLines: (contentLines: string[]) => void;
 }
@@ -66,7 +67,7 @@ function formatCallTarget(
 }
 
 function createCollapsedHeaderComponent(
-  theme: Theme,
+  theme: ReadTheme,
   background: ThemeBg,
   contentLines: string[],
 ): CollapsedHeaderComponent {
@@ -117,7 +118,7 @@ function getRenderState(state: unknown): ReadRenderState {
   return state;
 }
 
-function renderTargetSummary(target: ReadTargetDetails, theme: Theme): string {
+function renderTargetSummary(target: ReadTargetDetails, theme: ReadTheme): string {
   let detail: string;
   switch (target.kind) {
     case "file":
@@ -173,7 +174,7 @@ function rememberCollapsedSummary(context: RenderContextLike, summary: Collapsed
 function buildCollapsedCallLines(
   target: string,
   summary: CollapsedSummary | undefined,
-  theme: Theme,
+  theme: ReadTheme,
   expanded: boolean,
   executionStarted: boolean,
 ): string[] {
@@ -203,7 +204,7 @@ function buildCollapsedCallLines(
 }
 
 function renderCollapsedCall(
-  theme: Theme,
+  theme: ReadTheme,
   context: RenderContextLike,
   target: string,
 ): CollapsedHeaderComponent {
@@ -232,7 +233,7 @@ function renderCollapsedCall(
   return component;
 }
 
-function syncCollapsedCallComponent(theme: Theme, context: RenderContextLike): void {
+function syncCollapsedCallComponent(theme: ReadTheme, context: RenderContextLike): void {
   const component = getRenderState(context.state).callComponent;
   if (component === undefined) {
     return;
@@ -266,7 +267,7 @@ function getTextOutput(content: readonly { type: string; text?: string }[]): str
 
 export function renderExpandedText(
   content: readonly { type: string; text?: string }[],
-  theme: Theme,
+  theme: ReadTheme,
 ): string {
   const output = stripTerminalSequences(getTextOutput(content));
   return output.length === 0 ? "" : `\n${theme.fg("toolOutput", output)}`;
@@ -274,7 +275,7 @@ export function renderExpandedText(
 
 function renderExpandedResult(
   content: readonly { type: string; text?: string }[],
-  theme: Theme,
+  theme: ReadTheme,
   lastComponent: unknown,
 ): ReturnType<typeof setCompactText> {
   return setCompactText(lastComponent, renderExpandedText(content, theme));

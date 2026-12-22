@@ -157,14 +157,16 @@ export function checkParser(work: string, examples: ParserCheck[]): string | und
       stdio: ["ignore", "pipe", "pipe"],
     },
   );
-  const started = result.stdout?.startsWith("started\n");
+  // Node can omit stdout when the process fails to launch.
+  const stdout = (result.stdout as string | undefined) ?? "";
+  const started = stdout.startsWith("started\n");
   if (result.error) {
     if (started && "code" in result.error && result.error.code === "ETIMEDOUT")
       return `Parser checks timed out after ${timeoutSeconds} seconds`;
     throw result.error;
   }
   if (!started) throw new Error(`Parser sandbox failed: ${result.stderr}`);
-  if (result.status !== 0 || !result.stdout.endsWith("passed\n")) {
+  if (result.status !== 0 || !stdout.endsWith("passed\n")) {
     return result.stderr.slice(0, 600) || "Parser checks did not complete";
   }
   return undefined;

@@ -2,13 +2,12 @@ packages:
   - ai/evals
   - ai/pi
   - ai/skills
-  - ai/pagoda
   - dotfiles
   - packages/commands
   - packages/shared
 
 catalog:
-  typebox: ^1.4.9
+  typebox: ^1.4.10
 
 # Minimum dependency release age, in minutes.
 minimumReleaseAge: 1440

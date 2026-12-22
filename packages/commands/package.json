@@ -20,8 +20,8 @@
     "@accel-os/shared": "workspace:*",
     "@effect/platform-node": "4.1.4",
     "@mermaid-js/tiny": "^12.4.1",
-    "dompurify": "^3.5.1",
+    "dompurify": "^3.5.2",
     "effect": "4.1.4",
-    "marked": "^18.4.1"
+    "marked": "^18.4.2"
   }
 }

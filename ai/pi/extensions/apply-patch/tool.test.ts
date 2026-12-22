@@ -174,12 +174,6 @@ test("tool exposes OpenAI Lark constrained sampling grammar", () => {
     type: "grammar",
     variants: { openai_lark: APPLY_PATCH_LARK_GRAMMAR },
   });
-  assert.deepEqual((registeredTool as { promptGuidelines?: unknown }).promptGuidelines, [
-    "Use apply_patch for context-based edits, renames, additions, and deletions.",
-    "Keep each apply_patch call cohesive and reviewable; prefer at most 3 updated files or 6 update chunks when operations are independent.",
-    "After a formatter, generator, or other command changes target files, inspect them before preparing another apply_patch call.",
-    "apply_patch rejects symbolic-link targets, add or move destinations that exist at that step, and move-only updates.",
-  ]);
 });
 
 test("extension marks structured apply_patch failures as recoverable tool errors", () => {

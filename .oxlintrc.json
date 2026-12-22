@@ -8,8 +8,7 @@
     "restriction": "error",
     "suspicious": "error"
   },
-  "plugins": ["typescript", "react", "jsx-a11y"],
-  "ignorePatterns": ["ai/pagoda/dist/**"],
+  "plugins": ["typescript"],
   "env": {
     "node": true
   },
@@ -31,17 +30,6 @@
     "no-use-before-define": "off",
     "no-undefined": "off",
     "no-void": "off",
-    "react/forbid-component-props": "off",
-    "react/jsx-filename-extension": [
-      "error",
-      {
-        "extensions": [".tsx"]
-      }
-    ],
-    "react/jsx-no-literals": "off",
-    "react/no-multi-comp": "off",
-    "react/only-export-components": "off",
-    "react/react-in-jsx-scope": "off",
     "require-await": "off",
     "typescript/await-thenable": "error",
     "typescript/no-floating-promises": "error",
@@ -70,111 +58,9 @@
   },
   "overrides": [
     {
-      "files": ["**/*"],
-      "excludeFiles": ["ai/pagoda/src/renderer/**/*.ts", "ai/pagoda/src/renderer/**/*.tsx"],
-      "plugins": ["typescript"],
+      "files": ["ai/pi/extensions/**/*.ts"],
       "rules": {
-        "react/rules-of-hooks": "off"
-      }
-    },
-    {
-      "files": ["ai/pagoda/src/renderer/**/*.ts", "ai/pagoda/src/renderer/**/*.tsx"],
-      "env": {
-        "browser": true,
-        "node": false
-      },
-      "rules": {
-        "no-restricted-imports": [
-          "error",
-          {
-            "patterns": [
-              {
-                "group": ["node:*"],
-                "message": "client code must not import Node modules"
-              },
-              {
-                "regex": "^(?:\\.\\./)+(?:electron/|backend/|(?:\\.\\./)*scripts/)",
-                "message": "client code must use desktop contracts, not privileged implementation"
-              }
-            ]
-          }
-        ]
-      }
-    },
-    {
-      "files": ["ai/pagoda/src/contracts/**/*.ts"],
-      "env": {
-        "browser": false,
-        "node": false
-      },
-      "rules": {
-        "no-restricted-imports": [
-          "error",
-          {
-            "patterns": [
-              {
-                "group": ["node:*"],
-                "message": "contracts must not import Node modules"
-              },
-              {
-                "regex": "^(?:\\./|(?:\\.\\./)+)(?:renderer/|electron/|backend/|(?:\\.\\./)*scripts/)",
-                "message": "contracts must not import application code"
-              }
-            ]
-          }
-        ]
-      }
-    },
-    {
-      "files": ["ai/pagoda/src/backend/**/*.ts"],
-      "rules": {
-        "no-restricted-imports": [
-          "error",
-          {
-            "patterns": [
-              {
-                "group": ["electron"],
-                "message": "backend code must not import Electron"
-              },
-              {
-                "regex": "^(?:\\.\\./)+(?:renderer|electron)/",
-                "message": "backend code must not import renderer or Electron implementation"
-              }
-            ]
-          }
-        ]
-      }
-    },
-    {
-      "files": ["ai/pagoda/src/electron/**/*.ts", "ai/pagoda/src/electron/**/*.cts"],
-      "rules": {
-        "no-restricted-imports": [
-          "error",
-          {
-            "patterns": [
-              {
-                "regex": "^(?:\\.\\./)+renderer/",
-                "message": "Electron code must not import client implementation"
-              }
-            ]
-          }
-        ]
-      }
-    },
-    {
-      "files": ["ai/pagoda/scripts/**/*.ts"],
-      "rules": {
-        "no-restricted-imports": [
-          "error",
-          {
-            "patterns": [
-              {
-                "regex": "^(?:\\.\\./)+src/(?:renderer|electron)/",
-                "message": "the launcher must not import renderer or Electron implementation"
-              }
-            ]
-          }
-        ]
+        "typescript/explicit-function-return-type": ["error", { "allowExpressions": true }]
       }
     },
     {

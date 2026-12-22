@@ -30,6 +30,10 @@
   > to share skills and some cross-project notes, but in general most project-related context lives
   > on SQLite someplace with some FTS.
 - voice/audio: open source whisper STT & kokoro TTS
+- memory tool - sqlite? jsonl? search?
+- chat/agent communication tool/message board - for team
+  - markdown? sqlite? jsonl?
+  - <https://github.com/vercel/board>
 
 ? how codex @visualize skill works? ? "provide irrefutable proof that this things works"
 
@@ -313,6 +317,7 @@ Traditional focus -> AI-era focus
 - [Agent policy](SYSTEM.md) — operational defaults.
 - [Agent intent](INTENT.md) — preferences and rationale behind agent guidance.
 - [Engineering intent](ENGINEERING_INTENT.md) — engineering preferences and tradeoffs.
+- [Agent workspace](docs/agent-workspace.md) — interaction ideas and lessons from Pagoda.
 - [Prompting and Memory](docs/prompting_and_memory.md)
 
 ## Skills

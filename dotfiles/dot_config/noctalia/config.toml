@@ -292,7 +292,16 @@ scale = 1.0
 font_scale = 1.1
 padding = 8
 widget_spacing = 8
-start = ["launcher", "right-clock", "right-date", "right-weather-gap", "weather", "right-date-gap", "workspaces", "sway-mode"]
+start = [
+  "launcher",
+  "right-clock",
+  "right-date",
+  "right-weather-gap",
+  "weather",
+  "right-date-gap",
+  "workspaces",
+  "sway-mode",
+]
 center = [
   "right-media-art",
   "right-media-gap",

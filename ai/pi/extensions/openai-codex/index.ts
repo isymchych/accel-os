@@ -146,13 +146,9 @@ class StatusOverlay {
     ];
   }
 
-  public invalidate(): void {
-    void this.focused;
-  }
+  public invalidate(): void {}
 
-  public dispose(): void {
-    void this.focused;
-  }
+  public dispose(): void {}
 }
 
 export default function openAICodexExtension(pi: ExtensionAPI): void {

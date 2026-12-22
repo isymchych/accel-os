@@ -1,6 +1,3 @@
 .sass-cache
 .nvimlog
 node_modules/
-ai/pagoda/dist/
-ai/pagoda/playwright-report/
-ai/pagoda/test-results/

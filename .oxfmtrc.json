@@ -7,5 +7,5 @@
       "options": { "proseWrap": "always" }
     }
   ],
-  "ignorePatterns": ["*.json", "ai/pagoda/dist/**"]
+  "ignorePatterns": ["*.json"]
 }

@@ -148,9 +148,7 @@
 - Prefer named domain/result types over nested utility types such as
   `Promise<Awaited<ReturnType<typeof fn>>>`; explicit types keep public helper contracts readable.
 - When inspecting installed Pi package APIs in this repo, start from
-  `ai/pi/node_modules/@earendil-works/*/dist/*.d.ts`. Pagoda integrates directly through the Pi SDK
-  in `ai/pagoda/src/backend/pi/session.ts`, independently of the terminal launcher. Dependencies are
-  linked per workspace.
+  `ai/pi/node_modules/@earendil-works/*/dist/*.d.ts`. Dependencies are linked per workspace.
 - Declare tools required by dotfiles in the canonical package inventory. Update platform setup
   guides when manual setup or maintenance steps change, or existing instructions become incorrect.
   Managed configuration changes alone do not justify adding documentation.

@@ -5,6 +5,8 @@ import type { Theme } from "@earendil-works/pi-coding-agent";
 
 import readToolExtension, { renderExpandedText } from "./index.ts";
 
+type ReadTheme = Pick<Theme, "fg" | "bg" | "bold">;
+
 const theme = {
   fg(_color: string, text: string): string {
     return text;
@@ -15,7 +17,7 @@ const theme = {
   bold(text: string): string {
     return text;
   },
-} as Theme;
+} satisfies ReadTheme;
 
 test("renders expanded output without terminal control sequences", () => {
   const rendered = renderExpandedText(
@@ -37,7 +39,7 @@ test("renders every multi-target read result in the collapsed summary", async ()
     | {
         renderCall: (
           args: { targets: Array<{ path: string }>; recursive?: boolean },
-          theme: Theme,
+          theme: ReadTheme,
           context: {
             args: unknown;
             lastComponent: unknown;
@@ -61,7 +63,7 @@ test("renders every multi-target read result in the collapsed summary", async ()
             };
           },
           options: { expanded: boolean; isPartial: boolean },
-          theme: Theme,
+          theme: ReadTheme,
           context: {
             args: unknown;
             lastComponent: unknown;

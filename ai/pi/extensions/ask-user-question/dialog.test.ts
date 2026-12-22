@@ -15,7 +15,7 @@ import {
 import { QuestionnaireDialog } from "./dialog.ts";
 import { normalizeQuestions, type Result } from "./questionnaire.ts";
 
-const theme = { fg: (_color: string, text: string) => text } as Theme;
+const theme = { fg: (_color, text) => text } satisfies Pick<Theme, "fg">;
 
 interface Fixture {
   dialog: QuestionnaireDialog;
