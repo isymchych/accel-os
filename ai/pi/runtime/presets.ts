@@ -6,7 +6,6 @@ const agent = [
   "builtin:tool-search",
   "apply-patch",
   "read-tool",
-  "compact-tool-output",
   "openai-codex",
   "personal-context",
   "shell-tool",

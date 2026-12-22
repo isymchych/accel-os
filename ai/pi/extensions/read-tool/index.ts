@@ -1,49 +1,16 @@
 import type { ExtensionAPI, Theme } from "@earendil-works/pi-coding-agent";
 import { createReadToolDefinition, defineTool } from "@earendil-works/pi-coding-agent";
-import { stripTerminalSequences, truncateToWidth, type Component } from "@earendil-works/pi-tui";
+import { stripTerminalSequences, Text, type Component } from "@earendil-works/pi-tui";
 
-import { pluralize, setCompactText } from "../shared/compact-tool-render.ts";
 import { executeReadTool, type EnhancedReadDetails, type ReadTargetDetails } from "./execute.ts";
-import { readToolSchema, type ReadToolInput } from "./schema.ts";
+import { readToolSchema } from "./schema.ts";
 
 /**
- * Replaces Pi's single-file read tool with one canonical reader for files, images, and directories.
- * The tool accepts ordered batches, divides the output budget fairly across targets, and owns its
- * compact TUI rendering so execution and presentation cannot be split across competing `read`
- * overrides.
+ * Replaces Pi's single-file read with a batched reader for files, images, and directories.
+ * Pi frames the tool row and displays images; this extension summarizes each target.
  */
-
 const toolCache = new Map<string, ReturnType<typeof createReadToolDefinition>>();
-type SummaryStatus = "success" | "warning";
-type ReadTheme = Pick<Theme, "fg" | "bg" | "bold">;
-type ThemeBg = Parameters<ReadTheme["bg"]>[0];
-
-interface CollapsedSummary {
-  status: SummaryStatus;
-  targets: readonly ReadTargetDetails[];
-  truncated: boolean;
-}
-
-interface ReadRenderState {
-  collapsedSummary?: CollapsedSummary;
-  callComponent?: CollapsedHeaderComponent;
-}
-
-interface RenderContextLike {
-  args: ReadToolInput;
-  state: unknown;
-  lastComponent: unknown;
-  invalidate: () => void;
-  expanded: boolean;
-  isError: boolean;
-  executionStarted: boolean;
-}
-
-interface CollapsedHeaderComponent extends Component {
-  setTheme: (theme: ReadTheme) => void;
-  setBackground: (background: ThemeBg) => void;
-  setContentLines: (contentLines: string[]) => void;
-}
+type ReadTheme = Pick<Theme, "fg" | "bold">;
 
 function getBuiltInRead(cwd: string): ReturnType<typeof createReadToolDefinition> {
   const cached = toolCache.get(cwd);
@@ -55,67 +22,14 @@ function getBuiltInRead(cwd: string): ReturnType<typeof createReadToolDefinition
   return tool;
 }
 
-function formatCallTarget(
-  targets: ReadToolInput["targets"],
-  recursive: boolean | undefined,
-): string {
-  let label = pluralize(targets.length, "target", "targets");
-  if (recursive === true) {
-    label += " [recursive]";
-  }
-  return label;
+function pluralize(count: number, singular: string, plural: string): string {
+  return `${count} ${count === 1 ? singular : plural}`;
 }
 
-function createCollapsedHeaderComponent(
-  theme: ReadTheme,
-  background: ThemeBg,
-  contentLines: string[],
-): CollapsedHeaderComponent {
-  let currentTheme = theme;
-  let currentBackground = background;
-  let currentContentLines = contentLines;
-
-  return {
-    setTheme(nextTheme) {
-      currentTheme = nextTheme;
-    },
-    setBackground(nextBackground) {
-      currentBackground = nextBackground;
-    },
-    setContentLines(nextContentLines) {
-      currentContentLines = nextContentLines;
-    },
-    render(width) {
-      if (width <= 0) {
-        return [];
-      }
-
-      const blankLine = currentTheme.bg(currentBackground, " ".repeat(width));
-      if (width <= 2) {
-        return new Array<string>(currentContentLines.length + 2).fill(blankLine);
-      }
-
-      const lines = [blankLine];
-      for (const contentLine of currentContentLines) {
-        const inner = truncateToWidth(contentLine, width - 2, "...", true);
-        lines.push(currentTheme.bg(currentBackground, ` ${inner} `));
-      }
-      lines.push(blankLine);
-      return lines;
-    },
-    invalidate() {},
-  };
-}
-
-function isCollapsedHeaderComponent(value: unknown): value is CollapsedHeaderComponent {
-  return typeof value === "object" && value !== null && "setContentLines" in value;
-}
-
-function getRenderState(state: unknown): ReadRenderState {
-  if (typeof state !== "object" || state === null) {
-    throw new Error("read expected an object render state");
-  }
-  return state;
+function renderText(lastComponent: Component | undefined, content: string): Text {
+  const text = lastComponent instanceof Text ? lastComponent : new Text("", 0, 0);
+  text.setText(content);
+  return text;
 }
 
 function renderTargetSummary(target: ReadTargetDetails, theme: ReadTheme): string {
@@ -134,151 +48,25 @@ function renderTargetSummary(target: ReadTargetDetails, theme: ReadTheme): strin
       detail = "failed";
       break;
     default:
-      detail = "";
-  }
-  if (target.truncated === true) {
-    detail += `${detail.length > 0 ? ", " : ""}truncated`;
-  }
-  return `${theme.fg("accent", target.path)}${theme.fg("dim", ` (${detail})`)}`;
-}
-
-function summarizeDetails(details: EnhancedReadDetails): CollapsedSummary {
-  const truncated =
-    details.targets.some((target) => target.truncated === true) ||
-    details.directoryEntryLimitReached === true;
-
-  return {
-    status:
-      details.targets.some((target) => target.kind === "error") || truncated
-        ? "warning"
-        : "success",
-    targets: details.targets,
-    truncated,
-  };
-}
-
-function rememberCollapsedSummary(context: RenderContextLike, summary: CollapsedSummary): void {
-  const state = getRenderState(context.state);
-  const previous = state.collapsedSummary;
-  if (
-    previous?.status === summary.status &&
-    previous.truncated === summary.truncated &&
-    previous.targets === summary.targets
-  ) {
-    return;
-  }
-  state.collapsedSummary = summary;
-  context.invalidate();
-}
-
-function buildCollapsedCallLines(
-  target: string,
-  summary: CollapsedSummary | undefined,
-  theme: ReadTheme,
-  expanded: boolean,
-  executionStarted: boolean,
-): string[] {
-  let title = theme.fg("toolTitle", theme.bold("read"));
-  title += ` ${theme.fg("accent", target)}`;
-
-  if (!expanded && summary !== undefined) {
-    if (summary.targets.length > 1) {
-      if (summary.truncated) {
-        title += theme.fg("warning", " [truncated]");
-      }
-      return [title, ...summary.targets.map((item) => renderTargetSummary(item, theme))];
-    }
-
-    const [singleTarget] = summary.targets;
-    if (singleTarget !== undefined) {
-      title += theme.fg("muted", " -> ");
-      title += renderTargetSummary(singleTarget, theme);
-    }
-    return [title];
+      return theme.fg("accent", target.path);
   }
 
-  if (!expanded && executionStarted) {
-    title += theme.fg("warning", " ...");
-  }
-  return [title];
-}
-
-function renderCollapsedCall(
-  theme: ReadTheme,
-  context: RenderContextLike,
-  target: string,
-): CollapsedHeaderComponent {
-  const state = getRenderState(context.state);
-  const summary = state.collapsedSummary;
-  const background = context.isError
-    ? "toolErrorBg"
-    : summary?.status === "success"
-      ? "toolSuccessBg"
-      : "toolPendingBg";
-  const lines = buildCollapsedCallLines(
-    target,
-    summary,
-    theme,
-    context.expanded,
-    context.executionStarted,
-  );
-  const component =
-    (isCollapsedHeaderComponent(context.lastComponent) ? context.lastComponent : undefined) ??
-    state.callComponent ??
-    createCollapsedHeaderComponent(theme, background, lines);
-  state.callComponent = component;
-  component.setTheme(theme);
-  component.setBackground(background);
-  component.setContentLines(lines);
-  return component;
-}
-
-function syncCollapsedCallComponent(theme: ReadTheme, context: RenderContextLike): void {
-  const component = getRenderState(context.state).callComponent;
-  if (component === undefined) {
-    return;
-  }
-  const args = context.args;
-  component.setTheme(theme);
-  component.setBackground(
-    context.isError
-      ? "toolErrorBg"
-      : getRenderState(context.state).collapsedSummary?.status === "success"
-        ? "toolSuccessBg"
-        : "toolPendingBg",
-  );
-  component.setContentLines(
-    buildCollapsedCallLines(
-      formatCallTarget(args.targets, args.recursive),
-      getRenderState(context.state).collapsedSummary,
-      theme,
-      context.expanded,
-      context.executionStarted,
-    ),
-  );
-}
-
-function getTextOutput(content: readonly { type: string; text?: string }[]): string {
-  return content
-    .filter((block) => block.type === "text" && typeof block.text === "string")
-    .map((block) => block.text ?? "")
-    .join("\n");
+  if (target.truncated) detail += ", truncated";
+  const color = target.kind === "error" ? "error" : target.truncated ? "warning" : "dim";
+  return `${theme.fg("accent", target.path)} ${theme.fg(color, `(${detail})`)}`;
 }
 
 export function renderExpandedText(
   content: readonly { type: string; text?: string }[],
   theme: ReadTheme,
 ): string {
-  const output = stripTerminalSequences(getTextOutput(content));
+  const output = stripTerminalSequences(
+    content
+      .filter((block) => block.type === "text" && typeof block.text === "string")
+      .map((block) => block.text ?? "")
+      .join("\n"),
+  );
   return output.length === 0 ? "" : `\n${theme.fg("toolOutput", output)}`;
-}
-
-function renderExpandedResult(
-  content: readonly { type: string; text?: string }[],
-  theme: ReadTheme,
-  lastComponent: unknown,
-): ReturnType<typeof setCompactText> {
-  return setCompactText(lastComponent, renderExpandedText(content, theme));
 }
 
 export default function readToolExtension(pi: ExtensionAPI): void {
@@ -291,12 +79,11 @@ export default function readToolExtension(pi: ExtensionAPI): void {
       "Example: { targets: [{ path: 'Justfile', offset: 1, limit: 160 }] }.",
     promptSnippet: "Read files or list directory contents",
     promptGuidelines: [
-      "Use read for one or more known file or directory paths instead of cat, sed, or ls.",
-      "Use read with show_line_numbers=true when exact file line references matter.",
-      "Use recursive read only when the directory tree itself is needed.",
+      "Use read for one or more known files or directories instead of cat, sed, or ls.",
+      "Use read with show_line_numbers=true when exact line references matter.",
+      "Use recursive read only when the directory tree is needed.",
     ],
     parameters: readToolSchema,
-    renderShell: "self",
     async execute(toolCallId, params, signal, _onUpdate, ctx) {
       const builtIn = getBuiltInRead(ctx.cwd);
       return executeReadTool(params, ctx.cwd, signal, async (target, targetSignal) =>
@@ -304,16 +91,26 @@ export default function readToolExtension(pi: ExtensionAPI): void {
       );
     },
     renderCall(args, theme, context) {
-      return renderCollapsedCall(theme, context, formatCallTarget(args.targets, args.recursive));
+      let title = theme.fg("toolTitle", theme.bold("read"));
+      if (Array.isArray(args.targets)) {
+        title += ` ${theme.fg("muted", pluralize(args.targets.length, "target", "targets"))}`;
+      }
+      if (args.recursive === true) title += theme.fg("muted", " [recursive]");
+      return renderText(context.lastComponent, title);
     },
     renderResult(result, options, theme, context) {
-      if (options.expanded || options.isPartial || context.isError) {
-        return renderExpandedResult(result.content, theme, context.lastComponent);
+      if (options.expanded || options.isPartial) {
+        return renderText(context.lastComponent, renderExpandedText(result.content, theme));
       }
 
-      rememberCollapsedSummary(context, summarizeDetails(result.details));
-      syncCollapsedCallComponent(theme, context);
-      return setCompactText(context.lastComponent, "");
+      const lines = result.details.targets.map((target) => renderTargetSummary(target, theme));
+      if (result.details.directoryEntryLimitReached) {
+        lines.push(theme.fg("warning", "[Directory entry limit reached]"));
+      }
+      if (context.isError) {
+        lines.push(renderExpandedText(result.content, theme));
+      }
+      return renderText(context.lastComponent, lines.join("\n"));
     },
   });
 

@@ -3,7 +3,7 @@ import { access } from "node:fs/promises";
 import path from "node:path";
 import process from "node:process";
 
-const supersededTools = "write,grep,find,ls";
+const excludedTools = "write,grep,find,ls";
 
 interface PiLaunchOptions {
   discoverExtensions?: boolean;
@@ -26,7 +26,7 @@ export function buildPiArgs(
         : path.join(accelOs, "ai", "pi", "extensions", extension, "index.ts"),
     );
   }
-  args.push("--exclude-tools", supersededTools);
+  args.push("--exclude-tools", excludedTools);
   return args;
 }
 

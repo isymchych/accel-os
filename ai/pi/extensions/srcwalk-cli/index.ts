@@ -11,7 +11,6 @@
 import { defineTool, isBashToolResult, type ExtensionAPI } from "@earendil-works/pi-coding-agent";
 
 import { createSrcwalkShellHint } from "./hints.ts";
-import { formatSrcwalkPath, renderSrcwalkCall, renderSrcwalkResult } from "./render.ts";
 import {
   buildAssessCommand,
   buildCalleesCommand,
@@ -96,17 +95,9 @@ export default function srcwalkCliExtension(pi: ExtensionAPI): void {
         "Use read for straightforward reads of known files, srcwalk_read for targeted source navigation, and srcwalk_discover for unknown locations.",
       ],
       parameters: srcwalkReadSchema,
-      renderShell: "self",
       async execute(_id, params, signal, _update, ctx) {
         return execute(buildReadCommand(params, ctx.cwd), ctx.cwd, signal);
       },
-      renderCall(args, theme, context) {
-        let target = args.target;
-        if (args.section !== undefined) target += ` §${args.section}`;
-        if (args.scope !== undefined) target += ` in ${formatSrcwalkPath(args.scope, context.cwd)}`;
-        return renderSrcwalkCall("srcwalk_read", target, theme, context);
-      },
-      renderResult: renderSrcwalkResult,
     }),
   );
 
@@ -123,19 +114,9 @@ export default function srcwalkCliExtension(pi: ExtensionAPI): void {
         "Use srcwalk_discover first when locating code, symbols, concepts, text, or files.",
       ],
       parameters: srcwalkDiscoverSchema,
-      renderShell: "self",
       async execute(_id, params, signal, _update, ctx) {
         return execute(buildDiscoverCommand(params, ctx.cwd), ctx.cwd, signal);
       },
-      renderCall(args, theme, context) {
-        const suffixes = [
-          args.kind,
-          ...(args.scopes ?? []).map((scope) => formatSrcwalkPath(scope, context.cwd)),
-        ].filter((value): value is string => value !== undefined);
-        const target = `${args.query}${suffixes.length === 0 ? "" : ` (${suffixes.join(", ")})`}`;
-        return renderSrcwalkCall("srcwalk_discover", target, theme, context);
-      },
-      renderResult: renderSrcwalkResult,
     }),
   );
 
@@ -152,15 +133,9 @@ export default function srcwalkCliExtension(pi: ExtensionAPI): void {
         "Use srcwalk_context only for a concrete symbol or source location, not broad concept search.",
       ],
       parameters: srcwalkContextSchema,
-      renderShell: "self",
       async execute(_id, params, signal, _update, ctx) {
         return execute(buildContextCommand(params, ctx.cwd), ctx.cwd, signal);
       },
-      renderCall(args, theme, context) {
-        const target = `${args.target}${args.scope === undefined ? "" : ` in ${formatSrcwalkPath(args.scope, context.cwd)}`}`;
-        return renderSrcwalkCall("srcwalk_context", target, theme, context);
-      },
-      renderResult: renderSrcwalkResult,
     }),
   );
 
@@ -174,14 +149,9 @@ export default function srcwalkCliExtension(pi: ExtensionAPI): void {
         "Find direct or bounded transitive callers of one known symbol, with optional source evidence.",
       promptSnippet: "Trace callers of one known symbol",
       parameters: srcwalkCallersSchema,
-      renderShell: "self",
       async execute(_id, params, signal, _update, ctx) {
         return execute(buildCallersCommand(params, ctx.cwd), ctx.cwd, signal);
       },
-      renderCall(args, theme, context) {
-        return renderSrcwalkCall("srcwalk_callers", args.target, theme, context);
-      },
-      renderResult: renderSrcwalkResult,
     }),
   );
 
@@ -195,14 +165,9 @@ export default function srcwalkCliExtension(pi: ExtensionAPI): void {
         "Find callees of one known symbol, optionally with ordered detailed call-site evidence.",
       promptSnippet: "Trace callees of one known symbol",
       parameters: srcwalkCalleesSchema,
-      renderShell: "self",
       async execute(_id, params, signal, _update, ctx) {
         return execute(buildCalleesCommand(params, ctx.cwd), ctx.cwd, signal);
       },
-      renderCall(args, theme, context) {
-        return renderSrcwalkCall("srcwalk_callees", args.target, theme, context);
-      },
-      renderResult: renderSrcwalkResult,
     }),
   );
 
@@ -219,15 +184,9 @@ export default function srcwalkCliExtension(pi: ExtensionAPI): void {
         "Use srcwalk_deps before moving, deleting, or changing a file boundary; do not use it for ordinary reads.",
       ],
       parameters: srcwalkDepsSchema,
-      renderShell: "self",
       async execute(_id, params, signal, _update, ctx) {
         return execute(buildDepsCommand(params, ctx.cwd), ctx.cwd, signal);
       },
-      renderCall(args, theme, context) {
-        const target = `${args.path}${args.scope === undefined ? "" : ` in ${formatSrcwalkPath(args.scope, context.cwd)}`}`;
-        return renderSrcwalkCall("srcwalk_deps", target, theme, context);
-      },
-      renderResult: renderSrcwalkResult,
     }),
   );
 
@@ -244,19 +203,9 @@ export default function srcwalkCliExtension(pi: ExtensionAPI): void {
         "Use srcwalk_overview once when broad repository orientation is needed; narrow scope before increasing depth.",
       ],
       parameters: srcwalkOverviewSchema,
-      renderShell: "self",
       async execute(_id, params, signal, _update, ctx) {
         return execute(buildOverviewCommand(params, ctx.cwd), ctx.cwd, signal);
       },
-      renderCall(args, theme, context) {
-        return renderSrcwalkCall(
-          "srcwalk_overview",
-          args.scope === undefined ? "." : formatSrcwalkPath(args.scope, context.cwd),
-          theme,
-          context,
-        );
-      },
-      renderResult: renderSrcwalkResult,
     }),
   );
 
@@ -269,14 +218,9 @@ export default function srcwalkCliExtension(pi: ExtensionAPI): void {
       description: "Heuristically assess the blast radius of changing one known symbol.",
       promptSnippet: "Assess the likely blast radius of changing a known symbol",
       parameters: srcwalkAssessSchema,
-      renderShell: "self",
       async execute(_id, params, signal, _update, ctx) {
         return execute(buildAssessCommand(params, ctx.cwd), ctx.cwd, signal);
       },
-      renderCall(args, theme, context) {
-        return renderSrcwalkCall("srcwalk_assess", args.target, theme, context);
-      },
-      renderResult: renderSrcwalkResult,
     }),
   );
 
@@ -289,19 +233,9 @@ export default function srcwalkCliExtension(pi: ExtensionAPI): void {
       description: "Compare two known source targets structurally.",
       promptSnippet: "Compare two known source targets structurally",
       parameters: srcwalkCompareSchema,
-      renderShell: "self",
       async execute(_id, params, signal, _update, ctx) {
         return execute(buildCompareCommand(params, ctx.cwd), ctx.cwd, signal);
       },
-      renderCall(args, theme, context) {
-        return renderSrcwalkCall(
-          "srcwalk_compare",
-          `${args.target_a} vs ${args.target_b}`,
-          theme,
-          context,
-        );
-      },
-      renderResult: renderSrcwalkResult,
     }),
   );
 
@@ -318,18 +252,9 @@ export default function srcwalkCliExtension(pi: ExtensionAPI): void {
         "Use srcwalk_review for structural change review; use raw git diff only when exact patch text is required.",
       ],
       parameters: srcwalkReviewSchema,
-      renderShell: "self",
       async execute(_id, params, signal, _update, ctx) {
         return execute(buildReviewCommand(params, ctx.cwd), ctx.cwd, signal);
       },
-      renderCall(args, theme, context) {
-        let target = args.staged === true ? "staged" : (args.target ?? "working tree");
-        if (args.repository !== undefined) {
-          target += ` in ${formatSrcwalkPath(args.repository, context.cwd)}`;
-        }
-        return renderSrcwalkCall("srcwalk_review", target, theme, context);
-      },
-      renderResult: renderSrcwalkResult,
     }),
   );
 

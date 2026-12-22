@@ -22,7 +22,7 @@ Notes:
   - Direct tools: codemode, ask_user_question, read, bash, and apply_patch.
   - Whole-file writes and source navigation are available through codemode.
   - Tool search is available for deferred tools. Enable configured MCP servers through \`/mcp\`.
-  - ai excludes built-in tools superseded by this configuration: write, grep, find, and ls.
+  - ai keeps built-in write, grep, find, and ls disabled.
   - \`account\` selects an isolated OpenAI Codex credential profile and then opens Pi.
   - Each profile has its own auth.json, so changing accounts does not affect existing chats.
   - Use \`ai -- --help\` to show Pi CLI docs.`;

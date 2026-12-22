@@ -21,10 +21,7 @@ import {
   type BashToolDetails,
   type ExtensionAPI,
   type ExtensionToolContext,
-  type Theme,
-  type ToolRenderResultOptions,
 } from "@earendil-works/pi-coding-agent";
-import { Text } from "@earendil-works/pi-tui";
 import { Type, type Static } from "typebox";
 
 import { isRecord } from "../../shared/guards.ts";
@@ -46,14 +43,6 @@ export const shellToolSchema = Type.Object(
 );
 
 type ShellToolParams = Static<typeof shellToolSchema>;
-
-interface ShellToolRenderState {
-  startedAt: number | undefined;
-  endedAt: number | undefined;
-  interval: NodeJS.Timeout | undefined;
-}
-
-const resultRenderer = createBashToolDefinition(process.cwd());
 
 function expandHome(input: string): string {
   if (input === "~") {
@@ -86,43 +75,6 @@ export async function assertDirectory(filePath: string): Promise<void> {
   if (!metadata.isDirectory()) {
     throw new Error(`cwd is not a directory: ${filePath}`);
   }
-}
-
-function formatRelativeCwd(sessionCwd: string, commandCwd: string): string {
-  const relativePath = path.relative(sessionCwd, commandCwd);
-  return relativePath.length === 0 ? "." : relativePath;
-}
-
-function renderCall(
-  args: ShellToolParams,
-  theme: Theme,
-  context: {
-    cwd: string;
-    executionStarted: boolean;
-    lastComponent: unknown;
-    state: ShellToolRenderState;
-  },
-): Text {
-  const state = context.state;
-  if (context.executionStarted && state.startedAt === undefined) {
-    state.startedAt = Date.now();
-    state.endedAt = undefined;
-  }
-
-  const text = context.lastComponent instanceof Text ? context.lastComponent : new Text("", 0, 0);
-  const commandDisplay = args.command.length === 0 ? "..." : args.command;
-  const commandCwd = resolveShellToolCwd(context.cwd, args.cwd);
-
-  let line = theme.fg("toolTitle", theme.bold(`$ ${commandDisplay}`));
-  if (args.cwd !== undefined && args.cwd.length > 0) {
-    line += theme.fg("muted", ` (cwd ${formatRelativeCwd(context.cwd, commandCwd)})`);
-  }
-  if (args.timeout !== undefined) {
-    line += theme.fg("muted", ` (timeout ${args.timeout}s)`);
-  }
-
-  text.setText(line);
-  return text;
 }
 
 function collapseProgress(text: string): string {
@@ -213,11 +165,7 @@ export async function executeShellTool(
 }
 
 export default function shellToolExtension(pi: ExtensionAPI): void {
-  const tool = defineTool<
-    typeof shellToolSchema,
-    BashToolDetails | undefined,
-    ShellToolRenderState
-  >({
+  const tool = defineTool<typeof shellToolSchema, BashToolDetails | undefined>({
     name: "bash",
     label: "bash",
     description:
@@ -228,13 +176,6 @@ export default function shellToolExtension(pi: ExtensionAPI): void {
     ],
     parameters: shellToolSchema,
     execute: executeShellTool,
-    renderCall,
-    renderResult(result, options: ToolRenderResultOptions, theme, context) {
-      if (resultRenderer.renderResult === undefined) {
-        return new Text("", 0, 0);
-      }
-      return resultRenderer.renderResult(result, options, theme, context);
-    },
   });
 
   pi.registerTool(tool);

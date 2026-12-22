@@ -3,15 +3,13 @@ import test from "node:test";
 
 import type { Theme } from "@earendil-works/pi-coding-agent";
 
+import type { EnhancedReadDetails } from "./execute.ts";
 import readToolExtension, { renderExpandedText } from "./index.ts";
 
-type ReadTheme = Pick<Theme, "fg" | "bg" | "bold">;
+type ReadTheme = Pick<Theme, "fg" | "bold">;
 
 const theme = {
   fg(_color: string, text: string): string {
-    return text;
-  },
-  bg(_color: string, text: string): string {
     return text;
   },
   bold(text: string): string {
@@ -34,44 +32,19 @@ test("renders expanded output without terminal control sequences", () => {
   assert.equal(rendered.includes("\u001b"), false);
 });
 
-test("renders every multi-target read result in the collapsed summary", async () => {
+test("keeps every read target, including failures and truncation, visible when collapsed", () => {
   let toolDefinition:
     | {
-        renderCall: (
-          args: { targets: Array<{ path: string }>; recursive?: boolean },
-          theme: ReadTheme,
-          context: {
-            args: unknown;
-            lastComponent: unknown;
-            state: object;
-            invalidate: () => void;
-            expanded: boolean;
-            isError: boolean;
-            executionStarted: boolean;
-          },
-        ) => { render: (width: number) => string[] };
+        renderShell?: string;
         renderResult: (
-          result: {
-            content: [];
-            details: {
-              targets: Array<{
-                path: string;
-                kind: "file" | "directory" | "image" | "error";
-                lineCount?: number;
-                entryCount?: number;
-              }>;
-            };
-          },
+          result: { content: Array<{ type: "text"; text: string }>; details: EnhancedReadDetails },
           options: { expanded: boolean; isPartial: boolean },
           theme: ReadTheme,
           context: {
-            args: unknown;
             lastComponent: unknown;
-            state: object;
-            invalidate: () => void;
             isError: boolean;
           },
-        ) => unknown;
+        ) => { render: (width: number) => string[] };
       }
     | undefined;
   const pi = {
@@ -83,48 +56,48 @@ test("renders every multi-target read result in the collapsed summary", async ()
   readToolExtension(pi as never);
   assert.ok(toolDefinition);
 
-  const renderState = {};
-  const args = {
-    targets: [{ path: "a.ts" }, { path: "src" }, { path: "logo.png" }, { path: "missing.ts" }],
-  };
   const context = {
-    args,
     lastComponent: undefined,
-    state: renderState,
-    invalidate(): void {},
-    expanded: false,
     isError: false,
-    executionStarted: false,
   };
-  const header = toolDefinition.renderCall(args, theme, context);
-  toolDefinition.renderResult(
-    {
-      content: [],
-      details: {
-        targets: [
-          { path: "a.ts", kind: "file", lineCount: 80 },
-          { path: "src", kind: "directory", entryCount: 4 },
-          { path: "logo.png", kind: "image" },
-          { path: "missing.ts", kind: "error" },
-        ],
-      },
-    },
+  const result = {
+    content: [{ type: "text" as const, text: "source output" }],
+    details: {
+      directoryEntryLimitReached: true,
+      targets: [
+        { path: "a.ts", kind: "file", lineCount: 80, truncated: true },
+        { path: "src", kind: "directory", entryCount: 4 },
+        { path: "logo.png", kind: "image" },
+        { path: "missing.ts", kind: "error" },
+      ],
+    } satisfies EnhancedReadDetails,
+  };
+  const collapsed = toolDefinition.renderResult(
+    result,
     { expanded: false, isPartial: false },
     theme,
     context,
   );
-
   assert.deepEqual(
-    header
-      .render(100)
-      .slice(1, -1)
-      .map((line) => line.trimEnd()),
+    collapsed.render(100).map((line) => line.trimEnd()),
     [
-      " read 4 targets",
-      " a.ts (80L)",
-      " src (4 entries)",
-      " logo.png (image)",
-      " missing.ts (failed)",
+      "a.ts (80L, truncated)",
+      "src (4 entries)",
+      "logo.png (image)",
+      "missing.ts (failed)",
+      "[Directory entry limit reached]",
     ],
   );
+  assert.notEqual(toolDefinition.renderShell, "self");
+
+  const expanded = toolDefinition.renderResult(
+    result,
+    { expanded: true, isPartial: false },
+    theme,
+    {
+      ...context,
+      lastComponent: collapsed,
+    },
+  );
+  assert.match(expanded.render(100).join("\n"), /source output/u);
 });
