@@ -44,6 +44,9 @@
   "terminal": {
     "showTerminalProgress": false
   },
+  "markdown": {
+    "showLinkUrls": true
+  },
   "enableInstallTelemetry": false,
   "tuiMode": "regular",
   "notices": {

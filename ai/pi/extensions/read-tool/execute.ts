@@ -1,7 +1,7 @@
-import { createReadStream, existsSync } from "node:fs";
+import { createReadStream } from "node:fs";
 import { lstat, open, readlink, readdir, stat } from "node:fs/promises";
 import { homedir } from "node:os";
-import { isAbsolute, join, relative, resolve as resolvePath, sep } from "node:path";
+import { join, relative, resolve as resolvePath, sep } from "node:path";
 
 import type { AgentToolResult, ReadToolDetails } from "@earendil-works/pi-coding-agent";
 import {
@@ -107,35 +107,47 @@ function throwIfAborted(signal: AbortSignal | undefined): void {
   }
 }
 
-function normalizeAtPrefix(path: string): string {
-  return path.startsWith("@") ? path.slice(1) : path;
-}
-
 function expandPath(path: string): string {
-  const normalized = normalizeAtPrefix(path.replace(unicodeSpaces, " "));
-  if (normalized === "~") {
+  if (path === "~") {
     return homedir();
   }
-  if (normalized.startsWith("~/")) {
-    return `${homedir()}${normalized.slice(1)}`;
+  if (path.startsWith("~/")) {
+    return `${homedir()}${path.slice(1)}`;
   }
-  return normalized;
+  return path;
 }
 
-function resolveReadPath(path: string, cwd: string): string {
-  const expanded = expandPath(path);
-  const resolved = isAbsolute(expanded) ? expanded : resolvePath(cwd, expanded);
-  if (existsSync(resolved)) {
-    return resolved;
-  }
-
-  const variants = [
-    resolved.replace(/ (AM|PM)\./giu, `${narrowNoBreakSpace}$1.`),
-    resolved.normalize("NFD"),
-    resolved.replace(/'/gu, "\u2019"),
-    resolved.normalize("NFD").replace(/'/gu, "\u2019"),
+function pathVariants(path: string): string[] {
+  const decomposed = path.normalize("NFD");
+  return [
+    path,
+    path.replace(/ (AM|PM)\./giu, `${narrowNoBreakSpace}$1.`),
+    decomposed,
+    path.replace(/'/gu, "\u2019"),
+    decomposed.replace(/'/gu, "\u2019"),
   ];
-  return variants.find((candidate) => candidate !== resolved && existsSync(candidate)) ?? resolved;
+}
+
+async function resolveReadPath(path: string, cwd: string): Promise<string> {
+  const place = (spelling: string): string => resolvePath(cwd, expandPath(spelling));
+  const written = place(path);
+  const candidates = new Set(
+    [...pathVariants(path), ...pathVariants(path.replace(unicodeSpaces, " "))].map(place),
+  );
+  if (candidates.size > 1) {
+    for (const candidate of candidates) {
+      try {
+        // An exact dangling symlink is still an entry; don't read a different file.
+        await lstat(candidate);
+        return candidate;
+      } catch (error) {
+        if (!(error instanceof Error && "code" in error && error.code === "ENOENT")) {
+          throw error;
+        }
+      }
+    }
+  }
+  return written;
 }
 
 function toPosixPath(path: string): string {
@@ -742,12 +754,12 @@ async function readTarget(
   directoryBudget: DirectoryBudget,
   budget: OutputBudget,
 ): Promise<TargetOutput> {
-  const displayPath = normalizeAtPrefix(target.path);
+  const displayPath = target.path;
   const header = `==> ${displayPath} <==`;
 
   try {
     throwIfAborted(signal);
-    const absolutePath = resolveReadPath(target.path, cwd);
+    const absolutePath = await resolveReadPath(target.path, cwd);
     const targetStat = await stat(absolutePath);
 
     if (targetStat.isDirectory()) {
@@ -778,7 +790,7 @@ async function readTarget(
 
     const prefix = await readFilePrefix(absolutePath, 12, signal);
     if (mightBeSupportedImage(prefix)) {
-      const builtInResult = await builtInRead(target, signal);
+      const builtInResult = await builtInRead({ ...target, path: absolutePath }, signal);
       const images = builtInResult.content.filter((block) => block.type === "image");
       if (images.length > 0) {
         const fitted = truncateToBudget(`${header}\n${getTextContent(builtInResult)}`, budget);

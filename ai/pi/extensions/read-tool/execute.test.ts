@@ -53,22 +53,27 @@ function textOutput(result: Awaited<ReturnType<typeof executeReadTool>>): string
 
 test("reads multiple files in target order", async (t) => {
   const cwd = await createTempWorkspace(t);
-  await writeWorkspaceFile(cwd, "a.txt", "alpha");
-  await writeWorkspaceFile(cwd, "nested/b.txt", "beta");
+  await writeWorkspaceFile(cwd, "@types/a.txt", "alpha");
+  await writeWorkspaceFile(cwd, "types/a.txt", "wrong at-prefix alias");
+  await writeWorkspaceFile(cwd, "nested/b\u3000c.txt", "beta");
+  await writeWorkspaceFile(cwd, "nested/b c.txt", "wrong space alias");
 
   const result = await executeReadTool(
-    { targets: [{ path: "a.txt" }, { path: "nested/b.txt" }] },
+    { targets: [{ path: "@types/a.txt" }, { path: "nested/b\u3000c.txt" }] },
     cwd,
     undefined,
     createBuiltInRead(cwd),
   );
 
-  assert.equal(textOutput(result), "==> a.txt <==\nalpha\n\n==> nested/b.txt <==\nbeta");
+  assert.equal(
+    textOutput(result),
+    "==> @types/a.txt <==\nalpha\n\n==> nested/b\u3000c.txt <==\nbeta",
+  );
   assert.deepEqual(
     result.details.targets.map(({ path, kind }) => ({ path, kind })),
     [
-      { path: "a.txt", kind: "file" },
-      { path: "nested/b.txt", kind: "file" },
+      { path: "@types/a.txt", kind: "file" },
+      { path: "nested/b\u3000c.txt", kind: "file" },
     ],
   );
 

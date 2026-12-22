@@ -134,11 +134,13 @@ test("formatAutocompleteItems preserves quoting and directory suffixes", () => {
       value: '@"my folder/"',
       label: "my folder/",
       description: "my folder",
+      trigger: "@",
     },
     {
       value: '@"my folder/test.txt"',
       label: "test.txt",
       description: "my folder/test.txt",
+      trigger: "@",
     },
   ]);
 });
@@ -154,6 +156,7 @@ test("formatAutocompleteItems does not double-append directory slashes", () => {
       value: "@los-frontend/src/app/shared/components/goods-tree/",
       label: "goods-tree/",
       description: "los-frontend/src/app/shared/components/goods-tree",
+      trigger: "@",
     },
   ]);
 });

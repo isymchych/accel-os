@@ -58,7 +58,7 @@ test("createAutocompleteProvider dismisses owned @ suggestions before delegating
 
   const atSuggestions = await provider.getSuggestions(["@f"], 0, 2, { signal, force: true });
   assert.deepEqual(atSuggestions, {
-    items: [{ value: "@file.txt", label: "file.txt", description: "file.txt" }],
+    items: [{ value: "@file.txt", label: "file.txt", description: "file.txt", trigger: "@" }],
     prefix: "@f",
   });
 

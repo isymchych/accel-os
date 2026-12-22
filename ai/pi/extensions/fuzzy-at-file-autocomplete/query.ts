@@ -70,10 +70,6 @@ function isTokenStart(text: string, index: number): boolean {
   return index === 0 || PATH_DELIMITERS.has(text[index - 1] ?? "");
 }
 
-function needsQuotes(path: string, quoted: boolean): boolean {
-  return quoted || path.includes(" ");
-}
-
 function expandHomePath(path: string): string {
   if (path === "~") {
     return homedir();
@@ -174,10 +170,12 @@ function buildCompletionValue(
   options: { isDirectory: boolean; quoted: boolean },
 ): string {
   const completionPath = options.isDirectory ? `${displayPath}/` : displayPath;
-  if (!needsQuotes(completionPath, options.quoted)) {
-    return `@${completionPath}`;
+  // Keep command-like paths literal when Pi removes the completion trigger.
+  const text = completionPath.startsWith("!") ? `./${completionPath}` : completionPath;
+  if (options.quoted || /\s/u.test(text) || /^\/[^/]+$/u.test(text)) {
+    return `@"${text}"`;
   }
-  return `@"${completionPath}"`;
+  return `@${text}`;
 }
 
 function compareStrings(left: string, right: string): number {
@@ -285,6 +283,7 @@ export function formatAutocompleteItems(
       }),
       label: `${basename(normalizedPath)}${entry.isDirectory ? "/" : ""}`,
       description: displayPath,
+      trigger: "@",
     };
   });
 }
