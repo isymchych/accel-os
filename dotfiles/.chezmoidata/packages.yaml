@@ -21,7 +21,6 @@ packages:
           workstation:
             ai:
               - bubblewrap # Isolate Pi evaluation fixtures and checks
-              - fuse2 # Runtime for the upstream Paseo AppImage
             cli:
               - dust # Readable disk usage tree launched from Noctalia
               - ripgrep # fast project search
@@ -242,10 +241,4 @@ external_tools:
               archive_sha256: f75272d9e55ff6e9bedf5f18a13450907f62f747a8b43d03ca703b82357418e8
               binary: snip
               binary_sha256: 942ee716b90b97ee391786dadb4d53c9894def9561fe4eb4cae90431d1f5c76d
-        features:
-          workstation:
-            ai:
-              - name: paseo-desktop
-                url: https://github.com/getpaseo/paseo/releases/download/v0.21.1/Paseo-x86_64.AppImage
-                binary: Paseo.AppImage
-                binary_sha256: ced381921c486bf3b9c4bbd58118bf14e1c5f9d8f41d367b7696f88fc9b8b2d1
+        features: {}

@@ -69,11 +69,6 @@ DESIGN/BRAINSTORM (build PRD/SPEC/roadmap) -> ARCHITECTURE -> PROGRAM DESIGN -> 
 
 - codemods
 
-# Paseo
-
-- integrate my ai cli tools? srcwalk / the one for compressing bash commands
-- microvms by default?
-
 # AI
 
 - memento - extract valuable patterns

@@ -5,19 +5,10 @@ import process from "node:process";
 
 const excludedTools = "write,grep,find,ls";
 
-interface PiLaunchOptions {
-  discoverExtensions?: boolean;
-}
-
-export function buildPiArgs(
-  accelOs: string,
-  extensions: readonly string[],
-  { discoverExtensions = false }: PiLaunchOptions = {},
-): string[] {
+export function buildPiArgs(accelOs: string, extensions: readonly string[]): string[] {
   const prompt = path.join(accelOs, "ai", "SYSTEM.md");
   // An explicit empty append keeps Pi from discovering APPEND_SYSTEM.md.
-  const args = ["--system-prompt", prompt, "--append-system-prompt", ""];
-  if (!discoverExtensions) args.unshift("--no-extensions");
+  const args = ["--no-extensions", "--system-prompt", prompt, "--append-system-prompt", ""];
   for (const extension of extensions) {
     args.push(
       "--extension",
@@ -45,7 +36,6 @@ export async function launchPi(
   accelOs: string,
   preset: readonly string[],
   passthrough: readonly string[],
-  options?: PiLaunchOptions,
 ): Promise<void> {
   // Isolate Pi and tools it launches from the workstation's global Git configuration.
   process.env["GIT_CONFIG_GLOBAL"] = path.join(accelOs, "ai", "pi", "gitconfig");
@@ -55,5 +45,5 @@ export async function launchPi(
       ? preset.filter((name) => name !== "snip")
       : preset;
   const { main } = await import("@earendil-works/pi-coding-agent");
-  await main([...buildPiArgs(accelOs, extensions, options), ...passthrough]);
+  await main([...buildPiArgs(accelOs, extensions), ...passthrough]);
 }

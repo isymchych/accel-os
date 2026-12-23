@@ -138,14 +138,14 @@ test("parseResolvedExternalTools reads the canonical external-tool state", () =>
     parseResolvedExternalTools(
       [
         `external_tool\tsnip\thttps://example.com/snip.tar.gz\t${"1".repeat(64)}\tsnip\t${"2".repeat(64)}`,
-        `external_tool\tpaseo-desktop\thttps://example.com/Paseo.AppImage\t-\tPaseo.AppImage\t${"3".repeat(64)}`,
+        `external_tool\tapp\thttps://example.com/app\t-\tapp\t${"3".repeat(64)}`,
       ].join("\n"),
     ),
     [
       {
-        name: "paseo-desktop",
-        url: "https://example.com/Paseo.AppImage",
-        binary: "Paseo.AppImage",
+        name: "app",
+        url: "https://example.com/app",
+        binary: "app",
         binarySha256: "3".repeat(64),
       },
       {

@@ -5,6 +5,6 @@
     "module": "ESNext",
     "moduleResolution": "Bundler"
   },
-  "include": ["ai.ts", "extensions/**/*.ts", "runtime/**/*.ts", "shared/**/*.ts", "../paseo/pi-rpc.ts"],
+  "include": ["ai.ts", "extensions/**/*.ts", "runtime/**/*.ts", "shared/**/*.ts"],
   "exclude": ["node_modules/**"]
 }

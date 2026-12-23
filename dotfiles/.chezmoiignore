@@ -7,14 +7,6 @@ node_modules/**
 scripts/**
 tests/**
 
-{{ $osID := "" }}
-{{ with .chezmoi.osRelease }}{{ $osID = or .id "" }}{{ end }}
-{{ $host := index .hosts .chezmoi.hostname }}
-{{ if not (and (eq .chezmoi.os "linux") (eq $osID "arch") $host (has "workstation" $host.features)) }}
-bin/paseo-desktop
-.local/share/applications/paseo.desktop
-{{ end }}
-
 {{ if ne .chezmoi.os "darwin" }}
 Library/**
 .config/com.googlecode.iterm2.plist
