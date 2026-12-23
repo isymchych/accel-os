@@ -85,16 +85,16 @@ function fixture(): MonitorFixture {
   return {
     monitor,
     children,
-    child: (index) => {
+    child: (index): FakeInhibitor => {
       const child = children[index];
       assert.ok(child, `Expected inhibitor child ${index}`);
       return child;
     },
     status: () => statuses.at(-1),
-    counts: (value: AgentCounts) => {
+    counts: (value: AgentCounts): void => {
       counts = value;
     },
-    error: (value: Error | undefined) => {
+    error: (value: Error | undefined): void => {
       error = value;
     },
   };
