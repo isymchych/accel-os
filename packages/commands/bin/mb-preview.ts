@@ -588,12 +588,54 @@ export function renderDocument(
 ${baseElement}  <title>${escapeHtml(title)}</title>
   <style>
     :root { color-scheme: light dark; --page-padding: 2rem; }
+    :root[data-preview-theme="light"] { color-scheme: only light; }
+    :root[data-preview-theme="dark"] { color-scheme: only dark; }
     body {
       box-sizing: border-box;
       max-width: 900px;
       margin: 0 auto;
       padding: var(--page-padding);
       font: 16px/1.5 system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    }
+    .preview-theme {
+      display: flex;
+      flex-wrap: wrap;
+      width: fit-content;
+      margin: 0 0 1.25rem auto;
+      padding: 0.2rem;
+      gap: 0.15rem;
+      border: 1px solid color-mix(in srgb, CanvasText 12%, Canvas);
+      border-radius: 0.65rem;
+      background: color-mix(in srgb, CanvasText 5%, Canvas);
+      font-size: 0.875rem;
+    }
+    .preview-theme label { position: relative; cursor: pointer; }
+    .preview-theme input {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      margin: 0;
+      opacity: 0;
+    }
+    .preview-theme-option {
+      display: flex;
+      align-items: center;
+      gap: 0.3rem;
+      min-height: 2rem;
+      padding: 0 0.55rem;
+      border: 1px solid transparent;
+      border-radius: 0.45rem;
+    }
+    .preview-theme label:hover .preview-theme-option {
+      background: color-mix(in srgb, CanvasText 8%, Canvas);
+    }
+    .preview-theme input:checked + .preview-theme-option {
+      border-color: color-mix(in srgb, CanvasText 22%, Canvas);
+      background: Canvas;
+    }
+    .preview-theme input:focus-visible + .preview-theme-option {
+      outline: 2px solid Highlight;
+      outline-offset: -2px;
     }
     img { max-width: 100%; }
     pre {
@@ -662,6 +704,8 @@ ${baseElement}  <title>${escapeHtml(title)}</title>
         font-variant-numeric: tabular-nums;
       }
       .diagram-viewport {
+        color-scheme: only light;
+        color: CanvasText;
         min-height: 12rem;
         max-height: 75vh;
         margin: 0.65rem;
@@ -670,7 +714,7 @@ ${baseElement}  <title>${escapeHtml(title)}</title>
         border: 1px solid color-mix(in srgb, CanvasText 16%, Canvas);
         border-radius: 0.55rem;
         padding: 0.75rem;
-        background: color-mix(in srgb, CanvasText 2%, Canvas);
+        background: Canvas;
         cursor: grab;
         touch-action: none;
       }
@@ -717,9 +761,28 @@ ${baseElement}  <title>${escapeHtml(title)}</title>
   </style>
 </head>
 <body>
+<div class="preview-theme" id="mb-preview-theme" role="radiogroup" aria-label="Preview theme">
+  <label>
+    <input type="radio" name="mb-preview-theme" value="light">
+    <span class="preview-theme-option"><span aria-hidden="true">☀</span> Light</span>
+  </label>
+  <label>
+    <input type="radio" name="mb-preview-theme" value="auto" checked>
+    <span class="preview-theme-option"><span aria-hidden="true">◐</span> Auto</span>
+  </label>
+  <label>
+    <input type="radio" name="mb-preview-theme" value="dark">
+    <span class="preview-theme-option"><span aria-hidden="true">☾</span> Dark</span>
+  </label>
+</div>
 <main id="mb-preview-root">
   <noscript>Enable JavaScript to render this Markdown preview.</noscript>
 </main>
+<script>
+  document.getElementById("mb-preview-theme").addEventListener("change", (event) => {
+    document.documentElement.dataset.previewTheme = event.target.value;
+  });
+</script>
 <script type="application/json" id="mb-preview-data">${previewData}</script>
 ${previewScript}
 </body>
