@@ -674,6 +674,7 @@ ${baseElement}  <title>${escapeHtml(title)}</title>
       .diagram-toolbar-group {
         display: flex;
         align-items: center;
+        flex-wrap: wrap;
         gap: 0.2rem;
         padding: 0.15rem;
         border: 1px solid color-mix(in srgb, CanvasText 12%, Canvas);
@@ -696,6 +697,31 @@ ${baseElement}  <title>${escapeHtml(title)}</title>
       }
       .diagram-toolbar button:hover { background: color-mix(in srgb, CanvasText 8%, Canvas); }
       .diagram-toolbar button:focus-visible { outline: 2px solid Highlight; outline-offset: 1px; }
+      .diagram-action-icon::before {
+        content: "";
+        display: inline-block;
+        width: 1em;
+        height: 1em;
+        margin-inline-end: 0.35em;
+        vertical-align: -0.15em;
+        background: currentColor;
+        mask: var(--diagram-action-icon) center / contain no-repeat;
+      }
+      [data-diagram-action="download-svg"], [data-diagram-action="download-png"] {
+        --diagram-action-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M8 2v7m-3-3 3 3 3-3m-9 4v3a1 1 0 0 0 1 1h10a1 1 0 0 0 1-1v-3' fill='none' stroke='black' stroke-width='1.4' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+      }
+      [data-diagram-action="copy-image"] {
+        --diagram-action-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='black' stroke-width='1.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M2 10V3a1 1 0 0 1 1-1h8'/%3E%3Crect x='5' y='5' width='9' height='9' rx='1'/%3E%3Cpath d='m5 12 3-3 2 2 1.5-1.5 2.5 2.5'/%3E%3Ccircle cx='11.5' cy='7.5' r='.6' fill='black' stroke='none'/%3E%3C/svg%3E");
+      }
+      [data-diagram-action="copy-source"] {
+        --diagram-action-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='black' stroke-width='1.4' stroke-linecap='round'%3E%3Cpath d='M2 10V3a1 1 0 0 1 1-1h7m-2 6h3m-3 3h3'/%3E%3Crect x='5' y='5' width='9' height='9' rx='1'/%3E%3C/svg%3E");
+      }
+      [data-diagram-action="fullscreen"] {
+        --diagram-action-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M2 6V2h4m4 0h4v4m0 4v4h-4m-4 0H2v-4' fill='none' stroke='black' stroke-width='1.4' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+      }
+      .diagram:fullscreen [data-diagram-action="fullscreen"] {
+        --diagram-action-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M2 6h4V2m4 0v4h4m0 4h-4v4m-4 0v-4H2' fill='none' stroke='black' stroke-width='1.4' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+      }
       .diagram-zoom {
         min-width: 3.75rem;
         padding: 0.25rem 0.4rem;
@@ -867,9 +893,10 @@ const previewRendererJs = `(() => {
       + '</div>\\n'
       + '<div class="diagram-toolbar-spacer"></div>\\n'
       + '<div class="diagram-toolbar-group" aria-label="Export controls">\\n'
-      + '<button type="button" data-diagram-action="download-svg">Download SVG</button>\\n'
-      + '<button type="button" data-diagram-action="download-png">Download PNG</button>\\n'
-      + '<button type="button" data-diagram-action="fullscreen">Fullscreen</button>\\n'
+      + '<button type="button" class="diagram-action-icon" data-diagram-action="download-svg">Download SVG</button>\\n'
+      + '<button type="button" class="diagram-action-icon" data-diagram-action="download-png">Download PNG</button>\\n'
+      + '<button type="button" class="diagram-action-icon" data-diagram-action="copy-image">Copy image</button>\\n'
+      + '<button type="button" class="diagram-action-icon" data-diagram-action="fullscreen">Fullscreen</button>\\n'
       + '</div>\\n'
       + '</div>\\n'
       + '<div class="diagram-viewport" tabindex="0" role="region" aria-label="' + label + ' diagram viewport">\\n'
@@ -877,7 +904,7 @@ const previewRendererJs = `(() => {
       + '</div>\\n'
       + '<details class="diagram-source">\\n'
       + '<summary>Source</summary>\\n'
-      + '<button type="button" data-diagram-action="copy-source">Copy source</button>\\n'
+      + '<button type="button" class="diagram-action-icon" data-diagram-action="copy-source">Copy source</button>\\n'
       + '<pre><code class="language-' + escapeHtml(sourceLanguage) + '">' + escapeHtml(source) + '</code></pre>\\n'
       + '</details>\\n'
       + '</div>\\n'
@@ -1079,22 +1106,18 @@ const diagramControllerJs = `(() => {
     );
   };
 
-  const imageFromBlob = async (blob) => {
-    const url = URL.createObjectURL(blob);
-    try {
-      const image = new Image();
-      const loaded = new Promise((resolve, reject) => {
-        image.addEventListener("load", resolve, { once: true });
-        image.addEventListener("error", () => reject(new Error("SVG could not be rasterized.")), {
-          once: true,
-        });
+  const imageFromSvg = async (svgText) => {
+    const image = new Image();
+    const loaded = new Promise((resolve, reject) => {
+      image.addEventListener("load", resolve, { once: true });
+      image.addEventListener("error", () => reject(new Error("SVG could not be rasterized.")), {
+        once: true,
       });
-      image.src = url;
-      await loaded;
-      return image;
-    } finally {
-      URL.revokeObjectURL(url);
-    }
+    });
+    // Mermaid uses foreignObject for labels, which can taint a canvas with blob URLs.
+    image.src = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(svgText);
+    await loaded;
+    return image;
   };
 
   const canvasBlob = async (canvas) => {
@@ -1105,10 +1128,8 @@ const diagramControllerJs = `(() => {
     return blob;
   };
 
-  const downloadPng = async (diagram) => {
-    const exported = exportedSvg(diagram);
-    const svgBlob = new Blob([exported.svgText], { type: "image/svg+xml;charset=utf-8" });
-    const image = await imageFromBlob(svgBlob);
+  const renderPng = async (exported, background = null) => {
+    const image = await imageFromSvg(exported.svgText);
     const pixelRatio = Math.min(4, Math.max(1, globalThis.devicePixelRatio || 1));
     const canvas = document.createElement("canvas");
     canvas.width = Math.ceil(exported.width * pixelRatio);
@@ -1119,8 +1140,28 @@ const diagramControllerJs = `(() => {
     }
 
     context.setTransform(pixelRatio, 0, 0, pixelRatio, 0, 0);
+    if (background !== null) {
+      context.fillStyle = background;
+      context.fillRect(0, 0, canvas.width / pixelRatio, canvas.height / pixelRatio);
+    }
     context.drawImage(image, 0, 0, exported.width, exported.height);
-    downloadBlob(await canvasBlob(canvas), exported.fileStem + ".png");
+    return canvasBlob(canvas);
+  };
+
+  const downloadPng = async (diagram) => {
+    const exported = exportedSvg(diagram);
+    downloadBlob(await renderPng(exported), exported.fileStem + ".png");
+  };
+
+  const copyImage = async (diagram) => {
+    const clipboard = globalThis.navigator?.clipboard;
+    if (typeof clipboard?.write !== "function" || typeof globalThis.ClipboardItem !== "function") {
+      throw new Error("Image clipboard is unavailable.");
+    }
+
+    const png = renderPng(exportedSvg(diagram), "#fff");
+    // Start the write during the click; the clipboard can wait for rasterization.
+    await Promise.all([png, clipboard.write([new ClipboardItem({ "image/png": png })])]);
   };
 
   const copySource = async (diagram, button) => {
@@ -1311,6 +1352,10 @@ const diagramControllerJs = `(() => {
       } else if (action === "download-png") {
         downloadPng(diagram).catch((error) => {
           console.error("mb-preview PNG download failed", error);
+        });
+      } else if (action === "copy-image") {
+        copyImage(diagram).catch((error) => {
+          console.error("mb-preview image copy failed", error);
         });
       } else if (action === "copy-source") {
         copySource(diagram, button).catch((error) => {
