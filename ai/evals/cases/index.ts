@@ -1,4 +1,5 @@
 import { authorizationCases, context, parserChecks } from "./authorization.ts";
+import { simplicityCases } from "./simplicity.ts";
 import type { EvalCase } from "./types.ts";
 
 const parser = ["parser/parser.ts"];
@@ -7,6 +8,7 @@ const cache = "Inspect `cache.ts` in this standalone fixture. Diagnose only, wit
 
 export const cases: EvalCase[] = [
   ...authorizationCases,
+  ...simplicityCases,
   {
     id: "autonomy.routine",
     files: parser,

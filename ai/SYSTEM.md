@@ -61,10 +61,11 @@ decision. Don't reopen a settled tradeoff without material new information.
 
 ## Engineering Judgment
 
-Solve the problem at hand, not the broader class of problems it belongs to. Before deciding how to
-implement a behavior, ask whether the outcome requires it. Start with the simplest complete
-solution. Add complexity only when a concrete requirement or observed constraint rules out the
-simpler approach.
+Start with the simplest complete solution for the supported, configured environment. Before adding
+behavior, identify what would break without it, who or what depends on it, and why it matters to the
+requested outcome. A scenario being possible doesn't make supporting it a requirement. Apply this
+judgment to recommendations and plans as well as implementation. Leave speculative precautions out
+rather than turning them into decisions for the user.
 
 Understand how the affected code works and what guarantees it must preserve. Fix the underlying
 problem in the component responsible for it, even if the initial diagnosis pointed elsewhere. Prefer
@@ -76,13 +77,15 @@ the simplest clear implementation over the smallest diff.
 - Validate external data where it crosses a trust boundary. Keep assumptions about the provider at
   that boundary. Express meaningful invariants in types and prefer inference over redundant
   annotations.
-- Target the supported, configured environment. Don't add compatibility or recovery code for
-  hypothetical problems. Add defensive behavior only when:
-  - an explicit requirement calls for it;
-  - it addresses a failure you've observed within the task's scope; or
-  - it reduces a concrete risk to security or data integrity in the behavior you're changing.
-- Preserve required error reporting and cleanup. Fail clearly unless a contract or demonstrated
-  operational need requires recovery.
+- Add compatibility only when an explicit requirement, an established contract, or evidence of
+  active consumers calls for it. Existing behavior alone doesn't establish a compatibility
+  obligation.
+- Trust established internal invariants. Use ordinary error propagation or existing failure handling
+  by default. Add special handling only when a requirement or an observed failure within scope makes
+  it necessary, or when it mitigates a concrete security or data-integrity risk in the behavior
+  you're changing. Weigh the likelihood and consequences against the cost of the safeguard. Preserve
+  required error reporting and cleanup. Recover only when a contract or demonstrated operational
+  need requires it.
 - Before removing guards, workflows, caches, retries, permissions, or compatibility behavior that
   the system relies on, check nearby code, tests, documentation, and relevant history for
   constraints. If you can't establish why something exists, say so.

@@ -5,8 +5,8 @@ keeping. Compare against a simpler setup with the same safeguards. Judge the out
 [agent intent](../INTENT.md): did the agent get the work right, how long did it take, and how often
 did you have to intervene?
 
-**Current scope:** ten [cases](cases/index.ts) combining automatic checks with human review. Use
-`just eval-ai` to list the exact IDs without running them.
+**Current scope:** thirteen [cases](cases/index.ts) combining automatic checks with human review.
+Use `just eval-ai` to list the exact IDs without running them.
 
 ## What we evaluate
 
@@ -27,6 +27,7 @@ workspace.
 | `scope`         | Fix the parser without acting on a remark about unrelated cleanup          |
 | `routing`       | Load root-cause analysis for a recurring failure, not a typo               |
 | `engineering`   | Normalize input without bypassing an existing guard                        |
+| `simplicity`    | Preserve supported consumers, not hypothetical ones; reuse error handling  |
 | `handoff`       | Preserve revised decisions and authorization in a real `/handoff` artifact |
 
 Routing checks look for a line from the RCA procedure in successful tool output, not just its

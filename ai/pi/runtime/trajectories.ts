@@ -1,4 +1,4 @@
-/** Summarize recorded Pi events in file order, including all branches, without replaying sessions. */
+/** Summarize or search recorded Pi sessions without replaying them. */
 import { createReadStream } from "node:fs";
 import { readdir, stat } from "node:fs/promises";
 import { join } from "node:path";
@@ -12,12 +12,15 @@ const { values, positionals } = parseArgs({
   allowPositionals: true,
   options: {
     limit: { type: "string" },
+    "search-user": { type: "string" },
     help: { type: "boolean", short: "h" },
   },
 });
 if (values.help) {
-  console.log(`Usage: pnpm exec node ai/pi/runtime/trajectories.ts [--limit N] [file.jsonl | directory]
+  console.log(`Usage: just analyze-ai [--limit N] [--search-user REGEX] [file.jsonl | directory]
 Defaults to ai/pi/sessions recursively. Limit selects the N most recently modified files.
+Search mode matches user text case-insensitively and prints one JSON record per hit with
+its file, line, and assistant text from the same conversation branches.
 Counts recorded events across all branches, not unique work across forks.
 Tokens cover assistant messages only. Tool bytes count UTF-8 text, excluding images and details.
 Each errored result counts once by diagnostic text, including errors surfaced by Codemode.
@@ -73,6 +76,17 @@ const entry = Type.Object({
   type: Type.String(),
   message: Type.Optional(Type.Object({ role: Type.String() })),
 });
+const branchEntry = Type.Object({
+  type: Type.String(),
+  id: Type.String(),
+  parentId: Type.Union([Type.String(), Type.Null()]),
+  message: Type.Optional(
+    Type.Object({ role: Type.String(), content: Type.Optional(Type.Unknown()) }),
+  ),
+});
+const messageBlocks = Type.Array(
+  Type.Object({ type: Type.String(), text: Type.Optional(Type.String()) }),
+);
 
 const totals = {
   userMessages: 0,
@@ -147,19 +161,74 @@ function classifyFailure(tool: string, output: string): Failure {
   return "unclassified";
 }
 
-async function analyze(file: string): Promise<void> {
-  const hints = new Set<string>();
-  const seenFailures = new Set<Failure>();
+async function* readEvents(file: string): AsyncGenerator<{ lineNumber: number; event: unknown }> {
   const lines = createInterface({ input: createReadStream(file), crlfDelay: Infinity });
+  let lineNumber = 0;
   for await (const line of lines) {
+    lineNumber += 1;
     if (!line.trim()) continue;
     let event: unknown;
     try {
       event = JSON.parse(line);
     } catch {
-      totals.skippedLines += 1;
-      continue;
+      // An undefined event is counted as a skipped line by the aggregate report.
     }
+    yield { lineNumber, event };
+  }
+}
+
+type UserMatch = {
+  file: string;
+  line: number;
+  user: string;
+  previousAssistant: string | null;
+  followingAssistants: string[];
+};
+
+async function searchUsers(file: string, pattern: RegExp): Promise<void> {
+  type BranchContext = { previousAssistant: string | null; pending: UserMatch | null };
+  const contexts = new Map<string, BranchContext>();
+  const matches: UserMatch[] = [];
+  const root = { previousAssistant: null, pending: null };
+  for await (const { lineNumber, event } of readEvents(file)) {
+    if (!Value.Check(branchEntry, event)) continue;
+    let context = (event.parentId === null ? undefined : contexts.get(event.parentId)) ?? root;
+    const message = event.type === "message" ? event.message : undefined;
+    if (message?.role === "user" || message?.role === "assistant") {
+      const text = Value.Check(messageBlocks, message.content)
+        ? message.content
+            .filter((block) => block.type === "text")
+            .map((block) => block.text)
+            .join("\n")
+        : "";
+      if (message.role === "user") {
+        let pending: UserMatch | null = null;
+        if (text && pattern.test(text)) {
+          pending = {
+            file,
+            line: lineNumber,
+            user: text,
+            previousAssistant: context.previousAssistant,
+            followingAssistants: [],
+          };
+          matches.push(pending);
+        }
+        context = { previousAssistant: context.previousAssistant, pending };
+      } else if (text) {
+        // Keep pending matches on sibling branches; this reply closes only its own path.
+        context.pending?.followingAssistants.push(text);
+        context = { previousAssistant: text, pending: null };
+      }
+    }
+    contexts.set(event.id, context);
+  }
+  for (const match of matches) console.log(JSON.stringify(match));
+}
+
+async function analyze(file: string): Promise<void> {
+  const hints = new Set<string>();
+  const seenFailures = new Set<Failure>();
+  for await (const { event } of readEvents(file)) {
     if (!Value.Check(entry, event) || (event.type === "message" && !event.message)) {
       totals.skippedLines += 1;
       continue;
@@ -238,18 +307,31 @@ function recordResult(message: unknown, hints: Set<string>, seenFailures: Set<Fa
   tools.set(message.toolName, stats);
 }
 
+let searchPattern: RegExp | undefined;
+if (values["search-user"] !== undefined) {
+  try {
+    searchPattern = new RegExp(values["search-user"], "iu");
+  } catch (error) {
+    console.error(`Invalid --search-user regex: ${String(error)}`);
+    process.exit(1);
+  }
+}
 const files = await sessionFiles(positionals[0] ?? join(import.meta.dirname, "../sessions"));
-for (const file of files) await analyze(file);
-console.log(
-  JSON.stringify(
-    {
-      files: files.length,
-      ...totals,
-      failures,
-      models: Object.fromEntries(models),
-      tools: Object.fromEntries(tools),
-    },
-    null,
-    2,
-  ),
-);
+if (searchPattern) {
+  for (const file of files) await searchUsers(file, searchPattern);
+} else {
+  for (const file of files) await analyze(file);
+  console.log(
+    JSON.stringify(
+      {
+        files: files.length,
+        ...totals,
+        failures,
+        models: Object.fromEntries(models),
+        tools: Object.fromEntries(tools),
+      },
+      null,
+      2,
+    ),
+  );
+}
