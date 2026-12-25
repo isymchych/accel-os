@@ -1,0 +1,12 @@
+{
+  "name": "@accel-os/roam",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "roam": "node roam.ts",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@earendil-works/pi-roam": "1.11.0"
+  }
+}

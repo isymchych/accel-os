@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=Pi Roam
+Comment=Open the local Pi Roam workspace
+Exec=roam
+Icon=chromium
+Categories=Development;
+Terminal=false

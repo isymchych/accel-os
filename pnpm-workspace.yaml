@@ -1,6 +1,7 @@
 packages:
   - ai/evals
   - ai/pi
+  - ai/roam
   - ai/skills
   - dotfiles
   - packages/commands

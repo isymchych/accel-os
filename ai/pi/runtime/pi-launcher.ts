@@ -38,7 +38,7 @@ export async function launchPi(
   passthrough: readonly string[],
 ): Promise<void> {
   // Isolate Pi and tools it launches from the workstation's global Git configuration.
-  process.env["GIT_CONFIG_GLOBAL"] = path.join(accelOs, "ai", "pi", "gitconfig");
+  process.env["GIT_CONFIG_GLOBAL"] = path.join(accelOs, "ai", "gitconfig");
 
   const extensions =
     preset.includes("snip") && !(await hasSnip())

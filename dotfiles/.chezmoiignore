@@ -24,6 +24,7 @@ bin/mb-file-manager
 bin/mb-preview
 bin/mb-spotify
 bin/mb-touchpad
+bin/roam
 bin/completions/_mb-template
 bin/completions/_mb-file-manager
 bin/completions/_mb-no-args
