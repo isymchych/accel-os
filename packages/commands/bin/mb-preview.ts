@@ -587,116 +587,94 @@ export function renderDocument(
   <meta name="viewport" content="width=device-width, initial-scale=1">
 ${baseElement}  <title>${escapeHtml(title)}</title>
   <style>
-    :root { color-scheme: light dark; --page-padding: 2rem; }
+    :root {
+      color-scheme: light dark;
+      --muted: color-mix(in srgb, CanvasText 72%, Canvas);
+      --rule: color-mix(in srgb, CanvasText 14%, Canvas);
+      --tint: color-mix(in srgb, CanvasText 6%, Canvas);
+    }
     :root[data-preview-theme="light"] { color-scheme: only light; }
     :root[data-preview-theme="dark"] { color-scheme: only dark; }
     body {
       box-sizing: border-box;
-      max-width: 900px;
+      max-width: 800px;
       margin: 0 auto;
-      padding: var(--page-padding);
-      font: 16px/1.5 system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      padding: 1rem clamp(1rem, 4vw, 2rem) 2rem;
+      font: 15px/1.6 system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
     }
-    .preview-theme {
-      display: flex;
-      flex-wrap: wrap;
-      width: fit-content;
-      margin: 0 0 1.25rem auto;
-      padding: 0.2rem;
-      gap: 0.15rem;
-      border: 1px solid color-mix(in srgb, CanvasText 12%, Canvas);
-      border-radius: 0.65rem;
-      background: color-mix(in srgb, CanvasText 5%, Canvas);
-      font-size: 0.875rem;
+    #mb-preview-root { overflow-wrap: anywhere; }
+    #mb-preview-root > :first-child { margin-top: 0; }
+    h1, h2, h3, h4, h5, h6 {
+      margin: 1.4em 0 0.45em;
+      font-weight: 600;
+      line-height: 1.3;
     }
-    .preview-theme label { position: relative; cursor: pointer; }
-    .preview-theme input {
-      position: absolute;
-      width: 1px;
-      height: 1px;
-      margin: 0;
-      opacity: 0;
-    }
-    .preview-theme-option {
-      display: flex;
-      align-items: center;
-      gap: 0.3rem;
+    h1 { font-size: 1.6em; }
+    h2 { font-size: 1.27em; }
+    h3 { font-size: 1.07em; }
+    p, ul, ol, pre, table, blockquote { margin-block: 0.75em; }
+    hr { border: 0; border-top: 1px solid var(--rule); }
+    .preview-theme, .diagram button, .diagram-more > summary {
       min-height: 2rem;
-      padding: 0 0.55rem;
-      border: 1px solid transparent;
-      border-radius: 0.45rem;
+      min-width: 2rem;
+      padding: 0.15rem 0.4rem;
+      border: 0;
+      border-radius: 0.3rem;
+      background: transparent;
+      color: var(--muted);
+      font: inherit;
+      cursor: pointer;
     }
-    .preview-theme label:hover .preview-theme-option {
-      background: color-mix(in srgb, CanvasText 8%, Canvas);
+    .preview-theme:hover, .diagram button:hover, .diagram-more > summary:hover {
+      background: var(--tint);
+      color: CanvasText;
     }
-    .preview-theme input:checked + .preview-theme-option {
-      border-color: color-mix(in srgb, CanvasText 22%, Canvas);
-      background: Canvas;
-    }
-    .preview-theme input:focus-visible + .preview-theme-option {
+    .preview-theme:focus-visible, .diagram :is(button, summary, .diagram-viewport):focus-visible {
       outline: 2px solid Highlight;
-      outline-offset: -2px;
+      outline-offset: 1px;
     }
+    .preview-theme { display: block; margin: 0 0 0.25rem auto; }
     img { max-width: 100%; }
     pre {
       overflow-x: auto;
-      padding: 1rem;
-      border-radius: 0.4rem;
-      background: color-mix(in srgb, CanvasText 8%, Canvas);
+      padding: 0.65rem 0.75rem;
+      border-radius: 0.3rem;
+      background: var(--tint);
     }
     code { font-family: ui-monospace, SFMono-Regular, "SF Mono", Consolas, monospace; }
     table { border-collapse: collapse; }
-    th, td { border: 1px solid color-mix(in srgb, CanvasText 25%, Canvas); padding: 0.35rem 0.6rem; }
-    blockquote { margin-left: 0; padding-left: 1rem; border-left: 0.25rem solid color-mix(in srgb, CanvasText 25%, Canvas); }
-      .diagram {
-        width: calc(100vw - var(--page-padding) - var(--page-padding));
-        margin: 1.25rem calc(50% - 50vw + var(--page-padding));
-      }
-      .diagram-card {
-        overflow: hidden;
-        border: 1px solid color-mix(in srgb, CanvasText 18%, Canvas);
-        border-radius: 0.7rem;
-        background: Canvas;
-        box-shadow: 0 1px 2px color-mix(in srgb, CanvasText 8%, transparent);
-      }
-      .diagram-toolbar {
-        position: sticky;
-        top: 0;
-        z-index: 1;
-        display: flex;
-        align-items: center;
-        flex-wrap: wrap;
-        gap: 0.5rem;
-        padding: 0.55rem 0.65rem;
-        border-bottom: 1px solid color-mix(in srgb, CanvasText 12%, Canvas);
-        background: color-mix(in srgb, CanvasText 3%, Canvas);
-      }
-      .diagram-toolbar-group {
-        display: flex;
-        align-items: center;
-        flex-wrap: wrap;
-        gap: 0.2rem;
-        padding: 0.15rem;
-        border: 1px solid color-mix(in srgb, CanvasText 12%, Canvas);
-        border-radius: 0.55rem;
-        background: Canvas;
-      }
-      .diagram-toolbar-spacer {
-        flex: 1 1 auto;
-        min-width: 0.75rem;
-      }
-      .diagram-toolbar button {
-        min-height: 2rem;
-        border: 1px solid transparent;
-        border-radius: 0.4rem;
-        padding: 0.25rem 0.6rem;
-        background: transparent;
-        color: CanvasText;
-        font: inherit;
-        white-space: nowrap;
-      }
-      .diagram-toolbar button:hover { background: color-mix(in srgb, CanvasText 8%, Canvas); }
-      .diagram-toolbar button:focus-visible { outline: 2px solid Highlight; outline-offset: 1px; }
+    th, td { border-bottom: 1px solid var(--rule); padding: 0.3rem 0.55rem; }
+    th { font-weight: 600; text-align: start; }
+    blockquote { margin-inline: 0; padding-inline-start: 0.75rem; border-inline-start: 2px solid var(--rule); }
+    .diagram { margin: 0.75rem 0; }
+    .diagram-toolbar {
+      display: flex;
+      align-items: center;
+      justify-content: flex-end;
+      flex-wrap: wrap;
+      gap: 0.15rem;
+      font-size: 0.875rem;
+    }
+    .diagram-more { position: relative; }
+    .diagram-more > summary {
+      box-sizing: border-box;
+      display: grid;
+      place-items: center;
+      list-style: none;
+    }
+    .diagram-more > summary::-webkit-details-marker { display: none; }
+    .diagram-more-panel {
+      position: absolute;
+      z-index: 1;
+      inset-inline-end: 0;
+      display: grid;
+      width: max-content;
+      padding: 0.2rem;
+      border: 1px solid var(--rule);
+      border-radius: 0.3rem;
+      background: Canvas;
+    }
+    .diagram-more-panel button { text-align: start; }
       .diagram-action-icon::before {
         content: "";
         display: inline-block;
@@ -719,13 +697,13 @@ ${baseElement}  <title>${escapeHtml(title)}</title>
       [data-diagram-action="fullscreen"] {
         --diagram-action-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M2 6V2h4m4 0h4v4m0 4v4h-4m-4 0H2v-4' fill='none' stroke='black' stroke-width='1.4' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
       }
+      [data-diagram-action="fullscreen"]::before { margin-inline-end: 0; }
       .diagram:fullscreen [data-diagram-action="fullscreen"] {
         --diagram-action-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M2 6h4V2m4 0v4h4m0 4h-4v4m-4 0v-4H2' fill='none' stroke='black' stroke-width='1.4' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
       }
       .diagram-zoom {
-        min-width: 3.75rem;
-        padding: 0.25rem 0.4rem;
-        color: color-mix(in srgb, CanvasText 70%, Canvas);
+        min-width: 3ch;
+        color: var(--muted);
         text-align: center;
         font-variant-numeric: tabular-nums;
       }
@@ -734,42 +712,21 @@ ${baseElement}  <title>${escapeHtml(title)}</title>
         color: CanvasText;
         min-height: 12rem;
         max-height: 75vh;
-        margin: 0.65rem;
         overflow: auto;
         resize: vertical;
-        border: 1px solid color-mix(in srgb, CanvasText 16%, Canvas);
-        border-radius: 0.55rem;
-        padding: 0.75rem;
+        padding: 0.25rem;
         background: Canvas;
         cursor: grab;
         touch-action: none;
       }
-    .diagram-viewport:focus { outline: 2px solid Highlight; outline-offset: 2px; }
     .diagram-viewport.is-panning { cursor: grabbing; user-select: none; }
     .diagram-canvas { position: relative; min-height: 100%; overflow: hidden; }
     .diagram-content { position: absolute; left: 0; top: 0; display: inline-block; transform-origin: 0 0; }
     .diagram-content img, .diagram-content svg { display: block; max-width: none; max-height: none; }
     .diagram-content pre.mermaid { margin: 0; padding: 0; overflow: visible; background: transparent; }
-      .diagram-source {
-        margin: 0;
-        border-top: 1px solid color-mix(in srgb, CanvasText 12%, Canvas);
-        background: color-mix(in srgb, CanvasText 3%, Canvas);
-      }
-      .diagram-source summary {
-        padding: 0.45rem 0.65rem;
-        cursor: pointer;
-      }
-      .diagram-source button {
-        margin: 0 0.65rem 0.65rem;
-        border: 1px solid color-mix(in srgb, CanvasText 18%, Canvas);
-        border-radius: 0.4rem;
-        padding: 0.25rem 0.6rem;
-        background: Canvas;
-        color: CanvasText;
-        font: inherit;
-      }
-      .diagram-source button:hover { background: color-mix(in srgb, CanvasText 8%, Canvas); }
-      .diagram-source pre { margin: 0; border-radius: 0; }
+      .diagram-source { margin-top: 0.25rem; font-size: 0.875rem; }
+      .diagram-source summary { width: fit-content; color: var(--muted); cursor: pointer; }
+      .diagram-source pre { margin: 0; }
       .diagram:fullscreen {
         box-sizing: border-box;
         display: flex;
@@ -780,33 +737,30 @@ ${baseElement}  <title>${escapeHtml(title)}</title>
         padding: 1rem;
         background: Canvas;
       }
-      .diagram:fullscreen .diagram-card { display: flex; flex: 1; min-height: 0; flex-direction: column; }
       .diagram:fullscreen .diagram-viewport { flex: 1; max-height: none; resize: none; }
     .graphviz-error { margin: 1rem 0; }
     .graphviz-error figcaption { color: #b00020; font-weight: 600; }
   </style>
 </head>
 <body>
-<div class="preview-theme" id="mb-preview-theme" role="radiogroup" aria-label="Preview theme">
-  <label>
-    <input type="radio" name="mb-preview-theme" value="light">
-    <span class="preview-theme-option"><span aria-hidden="true">☀</span> Light</span>
-  </label>
-  <label>
-    <input type="radio" name="mb-preview-theme" value="auto" checked>
-    <span class="preview-theme-option"><span aria-hidden="true">◐</span> Auto</span>
-  </label>
-  <label>
-    <input type="radio" name="mb-preview-theme" value="dark">
-    <span class="preview-theme-option"><span aria-hidden="true">☾</span> Dark</span>
-  </label>
-</div>
+<button type="button" class="preview-theme" id="mb-preview-theme"
+  aria-label="Theme: Auto. Switch to Light" title="Theme: Auto. Switch to Light">◐</button>
 <main id="mb-preview-root">
   <noscript>Enable JavaScript to render this Markdown preview.</noscript>
 </main>
 <script>
-  document.getElementById("mb-preview-theme").addEventListener("change", (event) => {
-    document.documentElement.dataset.previewTheme = event.target.value;
+  const themeButton = document.getElementById("mb-preview-theme");
+  const themes = [["Auto", "◐"], ["Light", "☀"], ["Dark", "☾"]];
+  let themeIndex = 0;
+  themeButton.addEventListener("click", () => {
+    themeIndex = (themeIndex + 1) % themes.length;
+    const [theme, icon] = themes[themeIndex];
+    const [nextTheme] = themes[(themeIndex + 1) % themes.length];
+    const label = "Theme: " + theme + ". Switch to " + nextTheme;
+    document.documentElement.dataset.previewTheme = theme.toLowerCase();
+    themeButton.textContent = icon;
+    themeButton.title = label;
+    themeButton.setAttribute("aria-label", label);
   });
 </script>
 <script type="application/json" id="mb-preview-data">${previewData}</script>
@@ -880,24 +834,21 @@ const previewRendererJs = `(() => {
   const renderDiagramViewport = (kind, contentHtml, source, sourceLanguage) => {
     const label = kind === "graphviz" ? "Graphviz" : "Mermaid";
     return '<figure class="diagram diagram-' + kind + '">\\n'
-      + '<div class="diagram-card">\\n'
-      + '<div class="diagram-toolbar" aria-label="' + label + ' diagram controls">\\n'
-      + '<div class="diagram-toolbar-group" aria-label="View controls">\\n'
-      + '<button type="button" data-diagram-action="fit">Fit</button>\\n'
-      + '<button type="button" data-diagram-action="fit-width">Fit width</button>\\n'
-      + '</div>\\n'
-      + '<div class="diagram-toolbar-group" aria-label="Zoom controls">\\n'
+      + '<div class="diagram-toolbar" role="group" aria-label="' + label + ' diagram controls">\\n'
       + '<button type="button" data-diagram-action="zoom-out" aria-label="Zoom out">−</button>\\n'
       + '<span class="diagram-zoom" aria-label="zoom level">100%</span>\\n'
       + '<button type="button" data-diagram-action="zoom-in" aria-label="Zoom in">+</button>\\n'
-      + '</div>\\n'
-      + '<div class="diagram-toolbar-spacer"></div>\\n'
-      + '<div class="diagram-toolbar-group" aria-label="Export controls">\\n'
+      + '<button type="button" class="diagram-action-icon" data-diagram-action="fullscreen" aria-label="Fullscreen" title="Fullscreen"></button>\\n'
+      + '<details class="diagram-more">\\n'
+      + '<summary aria-label="More diagram actions" title="More diagram actions">⋯</summary>\\n'
+      + '<div class="diagram-more-panel">\\n'
+      + '<button type="button" data-diagram-action="fit">Fit</button>\\n'
+      + '<button type="button" data-diagram-action="fit-width">Fit width</button>\\n'
       + '<button type="button" class="diagram-action-icon" data-diagram-action="download-svg">Download SVG</button>\\n'
       + '<button type="button" class="diagram-action-icon" data-diagram-action="download-png">Download PNG</button>\\n'
       + '<button type="button" class="diagram-action-icon" data-diagram-action="copy-image">Copy image</button>\\n'
-      + '<button type="button" class="diagram-action-icon" data-diagram-action="fullscreen">Fullscreen</button>\\n'
       + '</div>\\n'
+      + '</details>\\n'
       + '</div>\\n'
       + '<div class="diagram-viewport" tabindex="0" role="region" aria-label="' + label + ' diagram viewport">\\n'
       + '<div class="diagram-canvas"><div class="diagram-content">' + contentHtml + '</div></div>\\n'
@@ -907,7 +858,6 @@ const previewRendererJs = `(() => {
       + '<button type="button" class="diagram-action-icon" data-diagram-action="copy-source">Copy source</button>\\n'
       + '<pre><code class="language-' + escapeHtml(sourceLanguage) + '">' + escapeHtml(source) + '</code></pre>\\n'
       + '</details>\\n'
-      + '</div>\\n'
       + '</figure>\\n';
   };
 
@@ -1365,7 +1315,9 @@ const diagramControllerJs = `(() => {
     });
 
     document.addEventListener("fullscreenchange", () => {
-      fullscreenButton.textContent = document.fullscreenElement === diagram ? "Exit fullscreen" : "Fullscreen";
+      const label = document.fullscreenElement === diagram ? "Exit fullscreen" : "Fullscreen";
+      fullscreenButton.title = label;
+      fullscreenButton.setAttribute("aria-label", label);
 
       if (mode !== "manual") {
         requestAnimationFrame(applyInitialView);
