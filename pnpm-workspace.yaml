@@ -8,7 +8,7 @@ packages:
   - packages/shared
 
 catalog:
-  typebox: ^1.4.10
+  typebox: ^1.4.12
 
 # Minimum dependency release age, in minutes.
 minimumReleaseAge: 1440
@@ -19,3 +19,4 @@ allowBuilds:
   srcwalk@1.8.1: true
   "@google/genai": false
   protobufjs: false
+  esbuild: set this to true or false
