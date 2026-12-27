@@ -47,6 +47,18 @@ launchers select `ai/gitconfig` for plain Git output while retaining the machine
 defaults. The terminal Pi MCP file isn't linked: its server uses variable expansion in `PATH` that
 Roam doesn't support.
 
+### Quota plugin
+
+`plugins/quota/` adds a ring to the rail's foot showing how much of the OpenAI Codex allowance is
+left; see its [README](plugins/quota/README.md). Roam keeps the list of plugin sources in its
+private data, so register the folder once per instance:
+
+```sh
+roam plugin install "$ACCEL_OS/ai/roam/plugins/quota" --yes
+```
+
+After editing the plugin, run `roam apply` to rebuild it in the running server.
+
 ### Update and recover
 
 The launcher uses `--dir` to keep the instance in `runtime/instance/`; `roam paths` shows where Roam

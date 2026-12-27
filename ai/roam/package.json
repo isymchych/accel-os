@@ -4,9 +4,17 @@
   "type": "module",
   "scripts": {
     "roam": "node roam.ts",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit && tsc --noEmit -p plugins/quota",
+    "test": "node --test plugins/quota/test/*.test.ts"
   },
   "dependencies": {
     "@earendil-works/pi-roam": "1.11.0"
+  },
+  "devDependencies": {
+    "@earendil-works/elanor-react": "0.3.0",
+    "@types/react": "19.2.14",
+    "@types/react-dom": "19.2.3",
+    "react": "19.3.0",
+    "react-dom": "19.3.0"
   }
 }

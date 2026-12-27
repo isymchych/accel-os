@@ -1,0 +1,13 @@
+{
+  "$schema": "https://pi.dev/schemas/pi-roam-plugin.schema.json",
+  "name": "accel.quota",
+  "version": "0.1.0",
+  "title": "Quota",
+  "description": "Shows how much of the OpenAI Codex subscription allowance is left, and whether it will last until reset.",
+  "icon": "monitoring",
+  "requires": [
+    "pi.providers",
+    "pi.secrets",
+    "pi.coding"
+  ]
+}

@@ -1,0 +1,179 @@
+/*
+ * The quota ring in the rail's foot and its popover. The ring is an Elanor icon button, a direct
+ * child of the built-in foot, so it takes the look of the foot's other controls. Elanor's tokens
+ * only.
+ */
+
+.figure[data-stale] {
+  opacity: 0.6;
+}
+
+/* The share used over a quiet track, starting at the top; red once the limit is reached. */
+.ring {
+  inline-size: var(--semantic-dimension-size-icon);
+  block-size: var(--semantic-dimension-size-icon);
+  transform: rotate(-90deg);
+  fill: none;
+  stroke-width: 2.5;
+}
+
+.ringTrack {
+  stroke: currentcolor;
+  opacity: 0.25;
+}
+
+.ringUsed {
+  stroke: var(--semantic-color-background-fill-primary);
+  stroke-linecap: round;
+}
+
+.figure[data-quota-figure="negative"] .ringUsed {
+  stroke: var(--semantic-color-border-negative);
+}
+
+@media (forced-colors: active) {
+  .ringUsed {
+    stroke: Highlight;
+  }
+}
+
+/*
+ * The popover, as the built-in figures' (figures.module.css): a section per window with its title
+ * and headline, a bar, and a row per figure. At least five 48 px targets wide.
+ */
+.section {
+  --part: var(--semantic-color-background-fill-primary);
+
+  display: flex;
+  flex-direction: column;
+  gap: var(--semantic-dimension-space-gap-small);
+  min-inline-size: calc(5 * var(--semantic-dimension-size-x-large));
+  font: var(--semantic-typography-ui-secondary);
+  letter-spacing: var(--semantic-typography-ui-secondary-letter-spacing);
+  font-variant-numeric: tabular-nums;
+}
+
+/* A used-up window in the negative colour, as Elanor's meter. */
+.section[data-semantic="negative"] {
+  --part: var(--semantic-color-border-negative);
+}
+
+/* A second window below the first: a separate block. */
+.section + .section,
+.section + .foot {
+  margin-block-start: var(--semantic-dimension-space-gap-large);
+}
+
+/* The heading of a second window, in the look of the popover's title (Elanor's). */
+.heading {
+  margin: 0;
+  font: var(--semantic-typography-heading-app-6);
+  letter-spacing: var(--semantic-typography-heading-app-6-letter-spacing);
+}
+
+/* The title, and the headline figure at the end in the title's look. */
+.head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--semantic-dimension-space-gap-medium);
+}
+
+.headline {
+  flex: none;
+  font: var(--semantic-typography-heading-app-6);
+  letter-spacing: var(--semantic-typography-heading-app-6-letter-spacing);
+  font-variant-numeric: tabular-nums;
+}
+
+/* Holds the bar and, over it, the tick at the share of the window's time that has passed. */
+.gauge {
+  position: relative;
+  display: block;
+}
+
+/* The share used in one rounded bar; the room left is the track (Elanor's meter's). */
+.bar {
+  display: flex;
+  block-size: var(--semantic-dimension-size-xxx-small);
+  overflow: hidden;
+  border-radius: var(--semantic-dimension-radius-full);
+  background: var(--semantic-color-background-fill-secondary);
+}
+
+.bar > span {
+  flex-basis: 0;
+  min-inline-size: var(--semantic-dimension-space-gap-xx-small);
+  background: var(--part);
+}
+
+.tick {
+  position: absolute;
+  inset-block: calc(-1 * var(--semantic-dimension-space-gap-xx-small));
+  inline-size: var(--semantic-dimension-border-width-focus-halo);
+  border-radius: var(--semantic-dimension-radius-full);
+  background: var(--semantic-color-text-primary);
+}
+
+@media (forced-colors: active) {
+  .bar {
+    outline: var(--semantic-dimension-border-width-small) solid CanvasText;
+  }
+
+  .bar > span {
+    background: Highlight;
+    forced-color-adjust: none;
+  }
+
+  .tick {
+    background: CanvasText;
+  }
+}
+
+/* A row per figure: its name, its amount at the end; the bar's part with its dot. */
+.rows {
+  display: flex;
+  flex-direction: column;
+  gap: var(--semantic-dimension-space-gap-x-small);
+  margin: 0;
+}
+
+.rows > div {
+  display: flex;
+  align-items: center;
+  gap: var(--semantic-dimension-space-gap-small);
+}
+
+.rows dt {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: var(--semantic-dimension-space-gap-small);
+  color: var(--semantic-color-text-secondary);
+}
+
+.rows dd {
+  margin: 0;
+  color: var(--semantic-color-text-primary);
+}
+
+.rows > [data-part] > dt::before {
+  content: "";
+  flex: none;
+  inline-size: var(--semantic-dimension-size-xx-small);
+  block-size: var(--semantic-dimension-size-xx-small);
+  border-radius: var(--semantic-dimension-radius-full);
+  background: var(--part);
+}
+
+/* The plan and the reading's age, with the refresh at the end. */
+.foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--semantic-dimension-space-gap-medium);
+  color: var(--semantic-color-text-secondary);
+  font: var(--semantic-typography-ui-secondary);
+  letter-spacing: var(--semantic-typography-ui-secondary-letter-spacing);
+  font-variant-numeric: tabular-nums;
+}
