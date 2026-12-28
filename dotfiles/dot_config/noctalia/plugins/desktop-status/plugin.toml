@@ -1,12 +1,14 @@
 id = "accel-os/desktop-status"
 name = "Desktop status"
 version = "1.0.0"
-plugin_api = 24
-description = "Pi agent activity, failed systemd units, and the current Sway binding mode."
+plugin_api = 42
+description = "Pi agent activity, Pi Roam server state, failed systemd units, and the current Sway binding mode."
 dependencies = [
   "accel-node",
   "cat",
   "notify-send",
+  "roam",
+  "sh",
   "systemctl",
   "systemctl-tui",
   "systemd-inhibit",
@@ -22,9 +24,17 @@ entry = "pi-activity.luau"
 id = "failed-unit-monitor"
 entry = "failed-units-service.luau"
 
+[[service]]
+id = "roam-status"
+entry = "roam-status.luau"
+
 [[widget]]
 id = "pi-agents"
 entry = "pi-agents.luau"
+
+[[widget]]
+id = "roam"
+entry = "roam.luau"
 
 [[widget]]
 id = "failed-units"
@@ -33,3 +43,12 @@ entry = "failed-units.luau"
 [[widget]]
 id = "sway-mode"
 entry = "sway-mode.luau"
+
+[[panel]]
+id = "roam-menu"
+entry = "roam-menu.luau"
+width = 220
+height = "content"
+max_height = 320
+placement = "attached"
+open_near_click = true

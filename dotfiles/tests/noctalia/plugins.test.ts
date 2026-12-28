@@ -106,6 +106,31 @@ end
   );
 }
 
+function checkRoam(fixture: string): void {
+  const harness = readFileSync(new URL("roam-harness.luau", FIXTURES), "utf8");
+  const service = readFileSync(new URL("roam-status.luau", STATUS), "utf8");
+  const widget = readFileSync(new URL("roam.luau", STATUS), "utf8");
+  const menu = readFileSync(new URL("roam-menu.luau", STATUS), "utf8");
+  checkLuau(
+    fixture,
+    `${SHARED_STATUS}\n${harness}`,
+    `
+local function loadService()
+${service}
+  return update
+end
+local function loadWidget()
+  local current, barWidget = makeWidget()
+${widget}
+  return current, onClick, onRightClick
+end
+local function loadMenu()
+${menu}
+end
+`,
+  );
+}
+
 test(
   "native panel renders plain text and transfers snapshot ownership exactly once",
   {
@@ -185,5 +210,18 @@ for (const [name, fixture] of [
 ] as const) {
   test(name, { skip: process.platform !== "linux" && "Noctalia plugins are Linux-only" }, () => {
     checkPi(fixture);
+  });
+}
+
+for (const [name, fixture] of [
+  ["one Roam status query serves every bar and speeds up after a launch", "roam.test.luau"],
+  ["Roam reports unknown status once and recovers", "roam-errors.test.luau"],
+  [
+    "Roam menu runs detached commands and disables them for a stopped server",
+    "roam-menu.test.luau",
+  ],
+] as const) {
+  test(name, { skip: process.platform !== "linux" && "Noctalia plugins are Linux-only" }, () => {
+    checkRoam(fixture);
   });
 }

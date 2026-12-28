@@ -3,6 +3,8 @@ Type=Application
 Name=Pi Roam
 Comment=Open the local Pi Roam workspace
 Exec=roam
-Icon=chromium
+Icon=pi-roam
 Categories=Development;
 Terminal=false
+# Chromium derives an app window's Wayland app_id from its URL and ignores --class.
+StartupWMClass=chrome-127.0.0.1__-Default

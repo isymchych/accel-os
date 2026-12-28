@@ -49,6 +49,7 @@ bin/completions/_mb-touchpad
 .config/zathura/**
 .local/share/applications/**
 .local/share/dbus-1/**
+.local/share/icons/**
 .local/share/sounds/**
 .run-sway
 {{ end }}

@@ -260,6 +260,7 @@ end = [
   "notifications",
   "notifications-gap",
   "pi-agents",
+  "roam",
   "agents-gap",
   "network",
   "bluetooth",
@@ -321,6 +322,7 @@ center = [
 ]
 end = [
   "pi-agents",
+  "roam",
   "right-status-gap",
   "cpu",
   "cpu-temp",
@@ -539,6 +541,17 @@ font_scale = 1.0
 
 [widget.pi-agents]
 type = "accel-os/desktop-status:pi-agents"
+
+[widget.roam]
+type = "accel-os/desktop-status:roam"
+show_tooltip = true
+capsule = false
+
+[widget.roam.actions]
+# Free left-click for the plugin to open Roam and right-click for its menu.
+left = "none"
+right = "none"
+middle = "none"
 
 [widget.failed-units]
 type = "accel-os/desktop-status:failed-units"
