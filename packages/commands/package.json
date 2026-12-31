@@ -13,7 +13,7 @@
     "fmt": "oxfmt .",
     "fmt:check": "oxfmt --check .",
     "lint": "oxlint .",
-    "test": "node --test bin/*.test.ts bin/mb-ydl/*.test.ts lib/*.test.ts",
+    "test": "node --test bin/*.test.ts bin/mb-stack/*.test.ts bin/mb-ydl/*.test.ts lib/*.test.ts",
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {

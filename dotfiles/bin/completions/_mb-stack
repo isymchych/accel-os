@@ -1,0 +1,60 @@
+#compdef mb-stack stk
+
+_mb_stack_bases() {
+  local -a branches
+  branches=("${(@f)$(git for-each-ref --format='%(refname:strip=3)' refs/remotes 2>/dev/null)}")
+  branches=(${branches:#HEAD})
+  compadd -a branches
+}
+
+_mb_stack_remotes() {
+  local -a remotes
+  remotes=("${(@f)$(git remote 2>/dev/null)}")
+  compadd -a remotes
+}
+
+_mb-stack() {
+  local context state state_descr line
+  local -a common preview count edit_flags
+  typeset -A opt_args
+
+  common=(
+    '(-h --help)'{-h,--help}'[show help]'
+    '--base=[target branch]:branch:_mb_stack_bases'
+    '--remote=[GitHub remote]:remote:_mb_stack_remotes'
+    '--json[emit JSON]'
+  )
+  preview=('--dry-run[preview without changing state]')
+  count=('(-c --count)'{-c,--count}'[number of bottom layers]:count:')
+  edit_flags=('(-u --update)'{-u,--update}'[publish after local editing finishes]')
+
+  _arguments -C '(-h --help)'{-h,--help}'[show help]' \
+    '1:command:->command' '*::argument:->argument'
+  case $state in
+    command)
+      _values 'mb-stack command' \
+        'status[inspect local and published layers]' 's[alias for status]' 'st[alias for status]' \
+        'update[reconcile and publish]' 'u[alias for update]' 'up[alias for update]' \
+        'amend[apply staged changes to a layer]' 'a[alias for amend]' \
+        'edit[stop at a layer for editing]' 'e[alias for edit]' \
+        'merge[merge an eligible bottom prefix]' \
+        'adopt[record publication refs for matching local layers]'
+      ;;
+    argument)
+      case $words[1] in
+        status|s|st) _arguments "${common[@]}" '--local[inspect cached Git state only]' ;;
+        update|u|up) _arguments "${common[@]}" "${preview[@]}" "${count[@]}" '--nr[skip a normal rebase]' ;;
+        amend|a) _arguments "${common[@]}" "${edit_flags[@]}" '1:layer number:' ;;
+        edit|e)
+          _arguments "${common[@]}" "${edit_flags[@]}" \
+            '(1 --abort)--done[continue an edit]' '(1 --done -u --update)--abort[abort an edit]' \
+            '(--done --abort)1:layer number:'
+          ;;
+        merge) _arguments "${common[@]}" "${preview[@]}" "${count[@]}" ;;
+        adopt) _arguments "${common[@]}" "${preview[@]}" ;;
+      esac
+      ;;
+  esac
+}
+
+_mb-stack "$@"

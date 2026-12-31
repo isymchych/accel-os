@@ -35,9 +35,14 @@
     sessions into memory-log, then from memory-log into memory-current
   - how to capture product/project/domain -specific memory?
 - instead of git diff, ask to show architecture & behaviour diff
+- give agents a tool for starting, stopping & tracking long running processes
 - chat/agent communication tool/message board - for team
   - markdown? sqlite? jsonl?
   - <https://github.com/vercel/board>
+
+- pi-roam plugins
+  - <https://github.com/dinhtungdu/pi-roam-plugins>
+  - <https://github.com/isagi-y0ichi/pi-notes>
 
 ? how codex @visualize skill works? ? "provide irrefutable proof that this things works"
 

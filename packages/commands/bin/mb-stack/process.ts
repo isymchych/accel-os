@@ -1,0 +1,110 @@
+import { Cause, Effect, Exit, Stdio, Stream } from "effect";
+import type { PlatformError } from "effect";
+import { ChildProcess, ChildProcessSpawner } from "effect/process";
+
+import { logEvent } from "../../lib/execution-log.ts";
+
+export type SubprocessEnvironment = ChildProcessSpawner.ChildProcessSpawner | Stdio.Stdio;
+export type SubprocessEffect<A, E = Error | PlatformError.PlatformError> = Effect.Effect<
+  A,
+  E,
+  SubprocessEnvironment
+>;
+
+export function readCommand(
+  executable: "git" | "gh",
+  args: readonly string[],
+  cwd: string,
+  missingExit?: number,
+  options?: { readonly env?: Record<string, string>; readonly input?: string },
+): SubprocessEffect<string | null> {
+  return commandResult(executable, args, cwd, options, missingExit).pipe(
+    Effect.flatMap(({ stdout, stderr, code }) => {
+      if (code === 0) return Effect.succeed(stdout);
+      if (code === missingExit) return Effect.succeed(null);
+      const diagnostic = stderr.trim();
+      return Effect.fail(
+        new Error(
+          `${executable} ${args[0]} failed (${code})${diagnostic ? `: ${diagnostic}` : ""}`,
+        ),
+      );
+    }),
+  );
+}
+
+export function commandResult(
+  executable: "git" | "gh",
+  args: readonly string[],
+  cwd: string,
+  options?: { readonly env?: Record<string, string>; readonly input?: string },
+  missingExit?: number,
+): SubprocessEffect<{ stdout: string; stderr: string; code: number }> {
+  return Effect.gen(function* () {
+    const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
+    const stdio = yield* Stdio.Stdio;
+    const start = performance.now();
+    yield* logEvent("subprocess_started");
+    return yield* Effect.gen(function* () {
+      const child = yield* spawner.spawn(
+        ChildProcess.make(executable, args, {
+          cwd,
+          env: {
+            GIT_NO_LAZY_FETCH: "1",
+            GIT_OPTIONAL_LOCKS: "0",
+            GH_PROMPT_DISABLED: "1",
+            ...options?.env,
+          },
+          extendEnv: true,
+          stdin:
+            options?.input === undefined
+              ? "ignore"
+              : Stream.make(new TextEncoder().encode(options.input)),
+          stdout: "pipe",
+          stderr: "pipe",
+        }),
+      );
+      const [stdout, stderr] = yield* Effect.all(
+        [
+          Stream.runFold(
+            Stream.decodeText(child.stdout),
+            () => "",
+            (text, chunk) => text + chunk,
+          ),
+          child.stderr.pipe(
+            Stream.tap((chunk) =>
+              Stream.run(Stream.make(chunk), stdio.stderr({ endOnDone: false })),
+            ),
+            Stream.decodeText(),
+            Stream.tap((chunk) => logEvent("subprocess_stderr", { stderr: chunk })),
+            Stream.runFold(
+              () => "",
+              (text, chunk) => text + chunk,
+            ),
+          ),
+        ],
+        { concurrency: "unbounded" },
+      );
+      return { stdout, stderr, code: yield* child.exitCode };
+    }).pipe(
+      Effect.scoped,
+      Effect.onExit((exit) =>
+        logEvent("subprocess_finished", {
+          duration_ms: Math.round(performance.now() - start),
+          ...(Exit.isSuccess(exit)
+            ? {
+                exit_code: exit.value.code,
+                outcome:
+                  exit.value.code === 0
+                    ? "success"
+                    : exit.value.code === missingExit
+                      ? "not_found"
+                      : "failure",
+              }
+            : Exit.hasInterrupts(exit)
+              ? { outcome: "cancelled" }
+              : { outcome: "failure", error: Cause.pretty(exit.cause) }),
+        }),
+      ),
+    );
+  }).pipe(Effect.annotateLogs({ executable, args, cwd }));
+}
