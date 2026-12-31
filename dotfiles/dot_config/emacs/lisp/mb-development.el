@@ -174,18 +174,16 @@
 
 
 
+(use-package dumb-jump
+  :commands dumb-jump-xref-activate
+  :init
+  ;; Run after the built-in tags backend (depth 90).
+  (add-hook 'xref-backend-functions #'dumb-jump-xref-activate 95))
+
 ;; Language server protocol
 (use-package lsp-mode
   :diminish lsp-mode
-  :defer t
-  :hook
-  ((tsx-ts-mode . lsp-deferred)
-   (js-ts-mode . lsp-deferred)
-   (typescript-ts-mode . lsp-deferred)
-   (rust-ts-mode . lsp-deferred)
-   (yaml-ts-mode . lsp-deferred)
-   (html-ts-mode . lsp-deferred)
-   (mhtml-ts-mode . lsp-deferred))
+  :commands lsp
   :init
   (setq lsp-keymap-prefix "C-c C-l"
 	lsp-idle-delay 0.6
@@ -326,7 +324,7 @@ Otherwise resolve DEPENDENCY through ORIG-FN."
   :init (global-flycheck-mode)
   :config
   (setq
-   flycheck-check-syntax-automatically '(mode-enabled save)
+   flycheck-check-syntax-automatically '(save)
 
    ;; Display errors a little quicker (default is 0.9s)
    flycheck-display-errors-delay 0.25
@@ -465,7 +463,10 @@ Otherwise resolve DEPENDENCY through ORIG-FN."
 (use-package markdown-ts-mode
   :ensure nil
   :mode ("\\.md\\'" . markdown-ts-mode)
-  :hook (markdown-ts-mode . outline-minor-mode))
+  :hook ((markdown-ts-mode . outline-minor-mode)
+         (markdown-ts-mode . visual-fill-column-mode))
+  :bind (:map markdown-ts-mode-map
+              ("C-c l p" . mb/preview-markdown-buffer)))
 
 
 

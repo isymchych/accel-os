@@ -9,7 +9,29 @@
 (use-package project
   :ensure nil
   :config
-  (push '(project-dired "Root directory") project-switch-commands)
+  (defun mb/project-resume ()
+    "Resume the project's most recent file, Dired or Magit buffer.
+Otherwise show Magit status for Git repositories, then fall back to
+README.md or the project root in Dired."
+    (interactive)
+    (let* ((project (project-current t))
+           (root (project-root project))
+           (readme (expand-file-name "README.md" root))
+           (buffer
+            (seq-find
+             (lambda (candidate)
+               (with-current-buffer candidate
+                 (and (not (string-prefix-p " " (buffer-name)))
+                      (or buffer-file-name (derived-mode-p 'dired-mode 'magit-mode))
+                      ;; Directory-prefix matches can include nested worktrees.
+                      (equal project (project-current nil default-directory)))))
+             (project-buffers project))))
+      (cond (buffer (switch-to-buffer buffer))
+            ((file-exists-p (expand-file-name ".git" root)) (magit-status root))
+            ((file-regular-p readme) (find-file readme))
+            (t (dired root)))))
+
+  (setq project-switch-commands #'mb/project-resume)
 
   ;; Improve detection of project root https://andreyor.st/posts/2022-07-16-project-el-enhancements/
   (defcustom mb/project-root-markers

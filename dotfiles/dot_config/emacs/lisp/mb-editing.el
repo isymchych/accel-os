@@ -348,15 +348,10 @@
    visual-fill-column-center-text t
    visual-fill-column-enable-sensible-window-split t)
 
-  (defvar-local mb-visual-fill-mode nil)
   (defun mb/toggle-visual-fill-mode ()
     "Toggle visual-fill mode."
     (interactive)
-
-    (setq mb-visual-fill-mode (not mb-visual-fill-mode))
-    (message "mb/toggle-visual-fill-mode: %s" mb-visual-fill-mode)
-
-    (let ((arg (if mb-visual-fill-mode 1 0)))
+    (let ((arg (if (bound-and-true-p visual-fill-column-mode) -1 1)))
       (visual-fill-column-mode arg)
       (visual-line-mode arg)))
 

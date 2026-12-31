@@ -96,6 +96,8 @@
 (defvar-keymap mb/git-map
   :doc "mb prefix map for git things"
   "s" 'magit-status
+  "u" 'magit-diff-unstaged
+  "i" 'magit-diff-staged
   "l" 'magit-log-buffer-file
   "b" 'magit-blame
   "t" 'git-timemachine
@@ -155,6 +157,7 @@
 (global-set-key (kbd "C-c r") 'consult-recent-file)
 (global-set-key (kbd "C-c s") 'save-buffer)
 (global-set-key (kbd "C-c y") 'yank-from-kill-ring)
+(global-set-key (kbd "C-c Y") 'mb/copy-reference)
 
 (which-key-add-key-based-replacements "C-c l" "Local actions")
 

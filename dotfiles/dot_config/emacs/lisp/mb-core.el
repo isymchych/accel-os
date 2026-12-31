@@ -25,9 +25,6 @@
 (setq-default
  frame-title-format '(buffer-file-name "%f" ("%b"))
 
- ;; Reserve a row so LSP breadcrumbs can appear without shifting buffer text.
- header-line-format '("")
-
  ;; avoid some initial frame resizing to speed up startup
  frame-inhibit-implied-resize t
 
@@ -333,6 +330,48 @@ narrowed."
   (revert-buffer t t))
 
 
+(defun mb/reference-path (file)
+  "Return FILE relative to its repository, or its absolute path."
+  (if-let* ((root (locate-dominating-file file ".git")))
+      (file-relative-name file root)
+    file))
+
+(defun mb/magit-reference ()
+  "Return the file, working-tree location or commit at point."
+  (if-let* ((file (magit-file-at-point)))
+      ;; Staged and historical line numbers need not match the working tree.
+      (if-let* (((magit-section-match 'hunk))
+                ((eq (magit-diff-type) 'unstaged))
+                ((memq (char-after (pos-bol)) '(?+ ?\s)))
+                (line (magit-diff-hunk-line (magit-current-section) nil)))
+          (format "%s:%d" file line)
+        file)
+    (or (magit-commit-at-point)
+        (user-error "No file or commit at point"))))
+
+(defun mb/copy-reference (include-text)
+  "Copy a source location, Dired path or Magit reference.
+With prefix argument INCLUDE-TEXT, append the selected source text."
+  (interactive "P")
+  (let ((reference
+         (cond
+          ((derived-mode-p 'magit-mode) (mb/magit-reference))
+          ((derived-mode-p 'dired-mode) (mb/reference-path (dired-get-filename)))
+          (buffer-file-name
+           (let* ((region (use-region-p))
+                  (beg (if region (region-beginning) (point)))
+                  (end (if region (region-end) (point)))
+                  (first (line-number-at-pos beg t))
+                  (last (line-number-at-pos (max beg (1- end)) t)))
+             (concat (mb/reference-path buffer-file-name)
+                     (format ":%d" first)
+                     (when (> last first) (format "-%d" last))
+                     (when (and include-text region)
+                       (concat "\n" (buffer-substring-no-properties beg end))))))
+          (t (user-error "No source reference at point")))))
+    (kill-new reference)
+    (message "Copied %s" (car (string-lines reference)))))
+
 (defun mb/preview-markdown-buffer ()
   "Preview the current buffer as Markdown with `mb-preview'."
   (interactive)
@@ -532,8 +571,8 @@ narrowed."
   :ensure nil
   :diminish auto-revert-mode
   :config
-  (setq auto-revert-verbose t ; let us know when it happens
-	auto-revert-use-notify nil
+  (setq auto-revert-verbose nil
+	auto-revert-use-notify t
 	auto-revert-stop-on-user-input nil
 	;; Revert Dired and other buffers
 	global-auto-revert-non-file-buffers t
