@@ -1,0 +1,8 @@
+#compdef mb-emacs
+
+_mb-emacs() {
+  _arguments -A '-*' -S \
+    '(- *)--help[show help]' \
+    '(--help)--existing[open only existing files]' \
+    '*:file:_files'
+}

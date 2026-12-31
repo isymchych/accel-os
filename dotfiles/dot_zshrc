@@ -36,7 +36,18 @@ export WORDCHARS='.-'
 alias ls="ls ${lsflags} -lh"
 alias la="ls ${lsflags} -lah"
 alias df="df -h"
-alias e='nvim'
+if [[ "$OSTYPE" == linux* ]]; then
+  alias e='mb-emacs'
+else
+  alias e='nvim'
+fi
+if [[ "$TERM" == xterm-kitty ]]; then
+  if [[ "$OSTYPE" == linux* ]]; then
+    alias ls="ls ${lsflags} --hyperlink=auto -lh"
+    alias la="ls ${lsflags} --hyperlink=auto -lah"
+  fi
+  alias rg='rg --hyperlink-format=kitty'
+fi
 alias v='nvim'
 alias svim='sudoedit'
 alias tailf='tail -f -n 1000'

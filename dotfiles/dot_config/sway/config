@@ -395,7 +395,7 @@ bindsym --to-code $mod+i exec noctalia msg panel-toggle clipboard
 bindsym --to-code $mod+Shift+i exec "${XDG_CONFIG_HOME:-$HOME/.config}/noctalia/plugins/clipboard-actions/actions"
 
 # editor
-bindsym --to-code $mod+e exec gtk-launch emacs
+bindsym --to-code $mod+e exec mb-emacs
 
 # arhiv
 bindsym --to-code $mod+f exec arhiv-desktop

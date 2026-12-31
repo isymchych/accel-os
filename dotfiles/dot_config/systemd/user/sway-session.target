@@ -7,5 +7,6 @@ Wants=noctalia.service
 Wants=kanshi.service
 Wants=desktop-settings.service
 Wants=udiskie.service
+Wants=emacs.service
 After=graphical-session-pre.target
 Before=graphical-session.target

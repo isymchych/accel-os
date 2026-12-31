@@ -1,0 +1,65 @@
+#!/usr/bin/env bash
+# zsh-completion: completions/_mb-emacs
+
+set -euo pipefail
+
+fail() {
+  printf 'mb-emacs: %s\n' "$*" >&2
+  exit 1
+}
+
+existing=false
+case ${1-} in
+  --help)
+    printf '%s\n' 'Usage: mb-emacs [--] [FILE[:LINE[:COLUMN]] ...]'
+    exit 0
+    ;;
+  --existing)
+    existing=true
+    shift
+    ;;
+  --file-link)
+    # Kitty supplies a decoded host, fragment, and path as separate arguments.
+    (( $# == 4 )) || fail '--file-link requires HOST FRAGMENT PATH'
+    [[ -z $2 || $2 == localhost || $2 == "$HOSTNAME" ]] ||
+      fail "not a local file link: $2"
+    [[ $4 == /* ]] || fail "not an absolute file path: $4"
+    existing=true
+    link_position=$3
+    set -- "$4"
+    ;;
+esac
+case ${1-} in
+  --) shift ;;
+  -*) fail "unknown option: $1 (use -- before a filename starting with -)" ;;
+esac
+
+# Sway owns daemon startup; an inherited fallback must not start another Emacs.
+unset ALTERNATE_EDITOR
+if (( $# == 0 )); then
+  exec emacsclient --create-frame --no-wait
+fi
+
+files=()
+for path; do
+  [[ -n $path ]] || fail 'empty file path'
+  [[ $path == /* ]] || path=$PWD/$path
+  position=
+  if [[ ${link_position+x} ]]; then
+    if [[ $link_position =~ ^[0-9]+(:[0-9]+)?$ ]]; then
+      position=$link_position
+    fi
+  elif [[ ! -e $path ]]; then
+    if [[ $path =~ ^(.+):([0-9]+:[0-9]+)$ || $path =~ ^(.+):([0-9]+)$ ]]; then
+      path=${BASH_REMATCH[1]}
+      position=${BASH_REMATCH[2]}
+    fi
+  fi
+  if $existing && [[ ! -e $path ]]; then
+    fail "file does not exist: $path"
+  fi
+  [[ -z $position ]] || files+=("+$position")
+  files+=("$path")
+done
+
+exec emacsclient --reuse-frame --no-wait -- "${files[@]}"

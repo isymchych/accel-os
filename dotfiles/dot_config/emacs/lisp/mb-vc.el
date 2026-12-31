@@ -98,7 +98,7 @@
   (diff-hl-flydiff-mode)
 
   ;; there is no fringe in terminal emacs, so use margins
-  (unless (display-graphic-p)
+  (unless (or (daemonp) (display-graphic-p))
     (diff-hl-margin-mode))
 
   (global-diff-hl-mode))

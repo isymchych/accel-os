@@ -331,10 +331,8 @@ Otherwise resolve DEPENDENCY through ORIG-FN."
 
    flycheck-temp-prefix "FLYCHECK_XXY")
 
-  (if (display-graphic-p)
-      (setq flycheck-indication-mode 'right-fringe)
-    (progn
-      (setq flycheck-indication-mode 'right-margin)))
+  (setq flycheck-indication-mode
+        (if (or (daemonp) (display-graphic-p)) 'right-fringe 'right-margin))
 
   (defun mb/flycheck-javascript-oxlint-working-directory (_checker)
     "Run oxlint from the nearest directory that owns `.oxlintrc.json`."

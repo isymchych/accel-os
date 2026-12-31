@@ -14,7 +14,7 @@
 ;; http://xahlee.info/emacs/emacs_manual/elisp/Key-Binding-Conventions.html
 
 
-(if (window-system)
+(if (or (daemonp) (window-system))
     (progn
       ;; zoom in / zoom out in editor
       (global-set-key [C-mouse-4] 'text-scale-increase)

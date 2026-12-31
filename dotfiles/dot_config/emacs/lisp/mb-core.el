@@ -168,8 +168,8 @@
  fill-column 80)
 
 
-;; display margins in terminal emacs
-(unless (display-graphic-p)
+;; The desktop daemon starts without a graphical frame.
+(unless (or (daemonp) (display-graphic-p))
   (setq-default
    right-margin-width 1
    left-margin-width 1))
@@ -419,10 +419,13 @@ With prefix argument INCLUDE-TEXT, append the selected source text."
 
 
 (defun mb/kill-window-or-quit ()
-  "Close the current window or quit Emacs if it is the last main window."
+  "Close the window, or close its frame if Emacs is running as a daemon.
+Quit standalone Emacs when closing its last main window."
   (interactive)
   (if (eq (selected-window) (window-main-window))
-      (save-buffers-kill-emacs)
+      (if (daemonp)
+          (delete-frame)
+        (save-buffers-kill-emacs))
     (delete-window)))
 
 
