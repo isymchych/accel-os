@@ -13,6 +13,7 @@ import { marked, type Token, type Tokens } from "marked";
 import { logEvent, withExecutionLog } from "../lib/execution-log.ts";
 
 interface PreparedMarkdown {
+  readonly originalMarkdown: string;
   readonly markdown: string;
   readonly embeddedImages: Readonly<Record<string, string>>;
   readonly hasMermaid: boolean;
@@ -181,6 +182,7 @@ export function prepareMarkdown(
     }
 
     return {
+      originalMarkdown: markdown,
       markdown: replaced.markdown,
       embeddedImages:
         options.embedImagesBaseDir === undefined || options.embedImagesBaseDir === null
@@ -579,6 +581,8 @@ export function renderDocument(
       embeddedImages: prepared.embeddedImages,
       graphvizBlocks: prepared.graphvizBlocks,
       markdown: prepared.markdown,
+      originalMarkdown:
+        prepared.originalMarkdown === prepared.markdown ? undefined : prepared.originalMarkdown,
     });
     return `<!doctype html>
 <html lang="en">
@@ -614,7 +618,7 @@ ${baseElement}  <title>${escapeHtml(title)}</title>
     h3 { font-size: 1.07em; }
     p, ul, ol, pre, table, blockquote { margin-block: 0.75em; }
     hr { border: 0; border-top: 1px solid var(--rule); }
-    .preview-theme, .diagram button, .diagram-more > summary {
+    .preview-tools :is(button, summary), .diagram button, .diagram-more > summary {
       min-height: 2rem;
       min-width: 2rem;
       padding: 0.15rem 0.4rem;
@@ -625,15 +629,22 @@ ${baseElement}  <title>${escapeHtml(title)}</title>
       font: inherit;
       cursor: pointer;
     }
-    .preview-theme:hover, .diagram button:hover, .diagram-more > summary:hover {
+    .preview-tools :is(button, summary):hover, .diagram button:hover, .diagram-more > summary:hover {
       background: var(--tint);
       color: CanvasText;
     }
-    .preview-theme:focus-visible, .diagram :is(button, summary, .diagram-viewport):focus-visible {
+    .preview-tools :focus-visible, .diagram :is(button, summary, .diagram-viewport):focus-visible {
       outline: 2px solid Highlight;
       outline-offset: 1px;
     }
-    .preview-theme { display: block; margin: 0 0 0.25rem auto; }
+    .preview-tools {
+      display: flex;
+      justify-content: flex-end;
+      align-items: center;
+      gap: 0.25rem;
+      margin-bottom: 0.25rem;
+    }
+    .preview-tools summary { box-sizing: border-box; }
     img { max-width: 100%; }
     pre {
       overflow-x: auto;
@@ -655,7 +666,7 @@ ${baseElement}  <title>${escapeHtml(title)}</title>
       gap: 0.15rem;
       font-size: 0.875rem;
     }
-    .diagram-more { position: relative; }
+    .preview-tools details, .diagram-more { position: relative; }
     .diagram-more > summary {
       box-sizing: border-box;
       display: grid;
@@ -663,7 +674,7 @@ ${baseElement}  <title>${escapeHtml(title)}</title>
       list-style: none;
     }
     .diagram-more > summary::-webkit-details-marker { display: none; }
-    .diagram-more-panel {
+    .share-panel, .diagram-more-panel {
       position: absolute;
       z-index: 1;
       inset-inline-end: 0;
@@ -674,7 +685,7 @@ ${baseElement}  <title>${escapeHtml(title)}</title>
       border-radius: 0.3rem;
       background: Canvas;
     }
-    .diagram-more-panel button { text-align: start; }
+    .share-panel button, .diagram-more-panel button { text-align: start; }
       .diagram-action-icon::before {
         content: "";
         display: inline-block;
@@ -740,15 +751,70 @@ ${baseElement}  <title>${escapeHtml(title)}</title>
       .diagram:fullscreen .diagram-viewport { flex: 1; max-height: none; resize: none; }
     .graphviz-error { margin: 1rem 0; }
     .graphviz-error figcaption { color: #b00020; font-weight: 600; }
+    @media print {
+      :root { color-scheme: only light !important; }
+      .preview-tools, .diagram-toolbar, .diagram-source { display: none; }
+      body { max-width: none; padding: 0; }
+      pre { white-space: pre-wrap; overflow: visible; }
+      h1, h2, h3, h4, h5, h6 { break-after: avoid; }
+      .diagram { break-inside: avoid; }
+      .diagram-viewport, .diagram-canvas, .diagram-content {
+        position: static;
+        display: block;
+        width: auto !important;
+        height: auto !important;
+        min-height: 0;
+        max-height: none;
+        transform: none !important;
+        overflow: visible;
+        resize: none;
+      }
+      .diagram-content svg { max-width: 100% !important; height: auto; max-height: 90vh; }
+    }
   </style>
 </head>
 <body>
-<button type="button" class="preview-theme" id="mb-preview-theme"
-  aria-label="Theme: Auto. Switch to Light" title="Theme: Auto. Switch to Light">◐</button>
+<div class="preview-tools" role="group" aria-label="Preview actions">
+  <span role="status"></span>
+  <details>
+    <summary>Share</summary>
+    <div class="share-panel">
+      <button type="button" id="copy-markdown">Copy Markdown</button>
+      <button type="button" id="copy-rich">Copy rich text</button>
+      <button type="button" id="download-html">Download HTML</button>
+    </div>
+  </details>
+  <button type="button" id="preview-print" title="Print / Save PDF">Print</button>
+  <button type="button" id="mb-preview-theme"
+    aria-label="Theme: Auto. Switch to Light" title="Theme: Auto. Switch to Light">◐</button>
+</div>
 <main id="mb-preview-root">
   <noscript>Enable JavaScript to render this Markdown preview.</noscript>
 </main>
 <script>
+  const downloadBlob = (blob, fileName) => {
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = fileName;
+    document.body.append(link);
+    link.click();
+    link.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 0);
+  };
+
+  const tools = document.querySelector(".preview-tools");
+  const share = tools.querySelector("details");
+  document.addEventListener("click", (event) => {
+    if (!share.contains(event.target)) share.open = false;
+  });
+  document.addEventListener("keydown", (event) => {
+    if (event.key === "Escape" && share.open) {
+      share.open = false;
+      share.querySelector("summary").focus();
+    }
+  });
+  document.getElementById("preview-print").addEventListener("click", () => window.print());
   const themeButton = document.getElementById("mb-preview-theme");
   const themes = [["Auto", "◐"], ["Light", "☀"], ["Dark", "☾"]];
   let themeIndex = 0;
@@ -774,6 +840,14 @@ ${previewScript}
 const previewRendererJs = `(() => {
   const dataElement = document.getElementById("mb-preview-data");
   const root = document.getElementById("mb-preview-root");
+  // Capture the standalone document before rendering adds interactive state and SVGs.
+  const htmlFile = new Blob(["<!doctype html>\\n", document.documentElement.outerHTML], {
+    type: "text/html;charset=utf-8",
+  });
+  document.getElementById("download-html").addEventListener("click", () => {
+    share.open = false;
+    downloadBlob(htmlFile, document.title.replace(/[.]md$/i, "") + ".html");
+  });
 
   const fail = (message) => {
     if (root !== null) {
@@ -797,6 +871,57 @@ const previewRendererJs = `(() => {
   }
 
   const previewData = JSON.parse(dataElement.textContent || "{}");
+  const copyRichText = () => {
+    const content = root.cloneNode(true);
+    content.removeAttribute("id");
+    for (const diagram of content.querySelectorAll("figure.diagram")) {
+      const source = diagram.querySelector(".diagram-source pre");
+      if (!source) continue;
+      const svg = diagram.querySelector(".diagram-content svg");
+      if (!svg) {
+        diagram.replaceWith(source);
+        continue;
+      }
+      const image = new Image();
+      image.alt = source.textContent;
+      image.src = "data:image/svg+xml;charset=utf-8," +
+        encodeURIComponent(new XMLSerializer().serializeToString(svg));
+      const paragraph = document.createElement("p");
+      paragraph.append(image);
+      diagram.replaceWith(paragraph);
+    }
+    const html = content.innerHTML;
+    for (const image of content.querySelectorAll("img")) image.replaceWith(image.alt);
+    // innerText needs layout to retain paragraph and line breaks.
+    content.style.position = "absolute";
+    content.style.left = "-10000px";
+    document.body.append(content);
+    const text = content.innerText;
+    content.remove();
+    return navigator.clipboard.write([new ClipboardItem({
+      "text/html": new Blob([html], { type: "text/html" }),
+      "text/plain": new Blob([text], { type: "text/plain" }),
+    })]);
+  };
+
+  const status = tools.querySelector('[role="status"]');
+  let clearStatus;
+  const onCopy = (id, copy) => {
+    document.getElementById(id).addEventListener("click", async () => {
+      share.open = false;
+      share.querySelector("summary").focus();
+      try {
+        await copy();
+        status.textContent = "Copied!";
+      } catch {
+        status.textContent = "Copy failed. Check clipboard access.";
+      }
+      clearTimeout(clearStatus);
+      clearStatus = setTimeout(() => { status.textContent = ""; }, 3000);
+    });
+  };
+  onCopy("copy-markdown", () => navigator.clipboard.writeText(previewData.originalMarkdown ?? previewData.markdown));
+  onCopy("copy-rich", copyRichText);
   const graphvizBlocks = new Map(
     (Array.isArray(previewData.graphvizBlocks) ? previewData.graphvizBlocks : []).map((block) => [block.id, block]),
   );
@@ -1035,17 +1160,6 @@ const diagramControllerJs = `(() => {
       svgText: new XMLSerializer().serializeToString(clone),
       width: size.width,
     };
-  };
-
-  const downloadBlob = (blob, fileName) => {
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement("a");
-    link.href = url;
-    link.download = fileName;
-    document.body.append(link);
-    link.click();
-    link.remove();
-    setTimeout(() => URL.revokeObjectURL(url), 0);
   };
 
   const downloadSvg = (diagram) => {

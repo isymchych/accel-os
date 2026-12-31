@@ -276,6 +276,9 @@ end = [
   "clock",
 ]
 
+[bar.default.monitor."eDP-1"]
+center = ["media-art", "media-title-gap", "media-compact"]
+
 # scripts/bar-layout persists which layout is enabled through native config-set.
 [bar.right]
 enabled = false
@@ -399,6 +402,12 @@ length = 16
 type = "media"
 hide_album_art = true
 max_length = 500
+hide_when_no_media = true
+
+[widget.media-compact]
+type = "media"
+hide_album_art = true
+max_length = 250
 hide_when_no_media = true
 
 [widget.metrics-gap]

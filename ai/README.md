@@ -31,6 +31,10 @@
   > on SQLite someplace with some FTS.
 - voice/audio: open source whisper STT & kokoro TTS
 - memory tool - sqlite? jsonl? search?
+  - 2 md files: append-only memory-log.md and memory-current.md; dreaming - collect info from
+    sessions into memory-log, then from memory-log into memory-current
+  - how to capture product/project/domain -specific memory?
+- instead of git diff, ask to show architecture & behaviour diff
 - chat/agent communication tool/message board - for team
   - markdown? sqlite? jsonl?
   - <https://github.com/vercel/board>

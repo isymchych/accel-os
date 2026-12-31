@@ -145,8 +145,9 @@ export default function askUserQuestionExtension(pi: ExtensionAPI): void {
       "Present user questions as concise choices with a free-text alternative when structured options make answering easier.",
     promptSnippet: "Make needed user input easier with concise choices or free text.",
     promptGuidelines: [
-      "Default to ask_user_question for needed clarifications, approvals, and decisions. Don't add checkpoints. Use plain chat only for open-ended questions without meaningful choices.",
-      "Ask one focused question by default; group only closely related decisions. Offer distinct, concise choices with relevant trade-offs. Omit Other; free text is automatic.",
+      "When you need user input and can offer meaningful choices, use ask_user_question for clarifications, approvals, and decisions, including yes/no confirmations. Don't add checkpoints. Use plain chat only for open-ended questions without meaningful choices.",
+      "Ask one focused question by default; group only closely related decisions. Offer distinct, concise choices (ideally 2-4) with relevant trade-offs. Use action labels like 'Delete file' instead of 'Yes'. Omit Other; free text is automatic.",
+      "When you have a recommendation, put it first, mark it as recommended, and briefly explain why.",
       "Answers don't authorize unrelated work. Cancellation submits no answers; repeat only on request.",
     ],
     parameters: Parameters,
