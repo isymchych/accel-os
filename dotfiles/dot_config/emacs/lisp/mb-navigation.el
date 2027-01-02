@@ -9,28 +9,56 @@
 (use-package project
   :ensure nil
   :config
+  (defun mb/consult-switch-project ()
+    "Pick a known project with Consult and resume it."
+    (interactive)
+    (require 'consult)
+    (let ((source (copy-sequence consult-source-project-root)))
+      (consult--multi
+       (list (plist-put source :action
+                        (lambda (root)
+                          (project-switch-project (expand-file-name root)))))
+       :prompt "Switch project: " :require-match t :sort nil)))
+
+  (defun mb/project-recent-files (root)
+    "Return recent files under ROOT as relative display names and paths."
+    (let ((root (file-name-as-directory (expand-file-name root))))
+      (delq nil
+            (mapcar (lambda (file)
+                      (let ((file (expand-file-name file)))
+                        (when (and (string-prefix-p root file)
+                                   (file-regular-p file))
+                          (cons (substring file (length root)) file))))
+                    recentf-list))))
+
   (defun mb/project-resume ()
-    "Resume the project's most recent file, Dired or Magit buffer.
-Otherwise show Magit status for Git repositories, then fall back to
-README.md or the project root in Dired."
+    "Resume an open Magit status buffer for the current project.
+Otherwise pick a recent project file, or search all project files
+if there are no recent files."
     (interactive)
     (let* ((project (project-current t))
            (root (project-root project))
-           (readme (expand-file-name "README.md" root))
            (buffer
             (seq-find
              (lambda (candidate)
                (with-current-buffer candidate
                  (and (not (string-prefix-p " " (buffer-name)))
-                      (or buffer-file-name (derived-mode-p 'dired-mode 'magit-mode))
+                      (derived-mode-p 'magit-status-mode)
                       ;; Directory-prefix matches can include nested worktrees.
                       (equal project (project-current nil default-directory)))))
              (project-buffers project))))
-      (cond (buffer (switch-to-buffer buffer))
-            ((file-exists-p (expand-file-name ".git" root)) (magit-status root))
-            ((file-regular-p readme) (find-file readme))
-            (t (dired root)))))
+      (if buffer
+          (switch-to-buffer buffer)
+        (if-let* ((files (mb/project-recent-files root)))
+            (progn
+              (require 'consult)
+              (let ((source (copy-sequence consult-source-project-recent-file)))
+                (consult--multi (list (plist-put source :items files))
+                                :prompt "Recent project file: "
+                                :require-match t :sort nil)))
+          (consult-fd root)))))
 
+  (global-set-key [remap project-switch-project] #'mb/consult-switch-project)
   (setq project-switch-commands #'mb/project-resume)
 
   ;; Improve detection of project root https://andreyor.st/posts/2022-07-16-project-el-enhancements/

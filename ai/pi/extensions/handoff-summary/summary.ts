@@ -75,7 +75,6 @@ const HANDOFF_RULES = `Include:
 - Changed files, their current status, and important symbols
 - Active requirements, constraints, and user preferences
 - Authorization and scope: what the user approved, whether work is discussion/investigation only, and what still requires a decision or permission. Recommended next steps are not authorization to execute them.
-- User-stated rejected approaches when they remain active constraints
 - Unresolved errors, blockers, and open loops
 - Critical commands, examples, references, or risks needed to continue
 - Validation performed or still needed
@@ -89,14 +88,13 @@ Preserve:
 - Current file status
 - Active requirements, constraints, and user preferences
 - Accepted decisions and their rationale
+- Rejected approaches, failed attempts, resolved concerns, and accepted limitations a successor might reasonably revisit. Explain why the issue was settled or what the evidence ruled out, and when reconsideration would be warranted if known. Distinguish a choice made for current conditions from a standing constraint.
 - Accepted decisions clearly separated from agent recommendations, tentative options, assumptions, and uncertainties
 - Unresolved work and next actions
 - Unresolved errors, blockers, and open loops
 
 Discard:
-- Early drafts and superseded attempts
-- Stale drafts, superseded plans, and exploratory dead ends
-- Rejected ideas unless the rejection explains a still-active constraint or rejected approach
+- Superseded drafts and plans, and exploratory details that no longer affect how to continue
 - Context from unrelated previous tasks
 
 Be concise, structured, and focused on helping another LLM continue without duplicating work.

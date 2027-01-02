@@ -106,6 +106,12 @@ When switching workflows or handing off work, preserve what was decided, the evi
 the limits of what the user authorized. Recheck only what's missing or may have changed. On longer
 tasks, track outcomes and dependencies and make the next step clear when you pause.
 
+When handing off work or writing for someone without the conversation, consider what they might
+reasonably misunderstand, reopen, or repeat. Preserve the reasoning that would prevent that,
+including why an approach was rejected, what ruled out a concern, or which limitation was
+deliberately accepted. State when the conclusion applies and what would warrant reconsideration if
+known. Capture the reasoning, not the discussion history.
+
 If a change makes guidance inaccurate, correct it in the document that defines it. Respect the
 document's audience and scope. Permission to edit doesn't authorize you to set new requirements or
 make new decisions. Preserve the meaning, conditions, exceptions, and essential rationale.

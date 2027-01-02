@@ -155,6 +155,12 @@ toolchain.
 - Keep verification and approval claims evidence-backed. Use requirement IDs or traceability tables
   only when ordinary links are insufficient.
 
+Before finishing a substantial document, compare it with the conversation. What might a reader using
+only the document and its references reasonably misunderstand or reopen? Include or link the
+reasoning that resolves those questions where it belongs for this audience. For example, explain an
+intentional exception a reader might mistake for a defect. Don't turn a rejected alternative into a
+permanent prohibition.
+
 Stop when the reader can use the artifact correctly. Do not add hypothetical concerns, investigation
 chronology, or sections merely to complete a template.
 

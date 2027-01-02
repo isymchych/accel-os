@@ -56,6 +56,9 @@ I value:
 - I want the first useful action to be obvious and bounded. Decisions, authorization, and evidence
   should carry across workflows so I don't have to reconstruct progress. A stale assumption is worth
   revisiting; a new session alone isn't a reason to reopen a settled decision.
+- I want future agents to benefit from the reasoning we've already done, not just inherit our
+  conclusions. A plan, document, or handoff should help someone without the conversation avoid
+  rediscovering constraints, repeating investigations, or relitigating settled decisions.
 
 ### Agent configuration
 

@@ -41,6 +41,7 @@
   - <https://github.com/vercel/board>
 
 - pi-roam plugins
+  - pi-gondolin
   - <https://github.com/dinhtungdu/pi-roam-plugins>
   - <https://github.com/isagi-y0ichi/pi-notes>
 

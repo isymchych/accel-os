@@ -46,5 +46,10 @@ outline of the outcome, proposed order, and consequential open decisions. Wait f
 approval before expanding it or creating or updating a plan file. Reuse an outline already approved
 in the conversation. Approval authorizes planning, not implementation.
 
-When authorized to save a plan, use the requested path or `plans/<slug>.md`. Include enough context
-and rationale to resume without the conversation.
+When authorized to save a plan, use the requested path or `plans/<slug>.md`.
+
+Before delivering a detailed plan, compare it with the conversation. Could an implementer using only
+the plan and its references repeat an investigation, revive a rejected approach, or change
+intentional behavior? Where that's plausible, include the deciding evidence or rationale alongside
+the affected step. Distinguish settled decisions from open choices and note known reasons to
+reconsider them.

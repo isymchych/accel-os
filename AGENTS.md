@@ -51,13 +51,18 @@
   `dotfiles/scripts/lib/`.
 - Store installed Node command entry points in `packages/commands/bin/` and command-only shared
   modules in `packages/commands/lib/`.
-- Prefer the Effect ecosystem for new or substantially rewritten TypeScript CLIs: CLI argument
-  parsing, Schema validation, interactive prompts, subprocess management, and logging. Existing
-  commands can migrate incrementally.
+- Prefer the Effect ecosystem for new or substantially rewritten TypeScript CLIs, including argument
+  parsing, validation, terminal interaction, subprocess management, and logging. Existing commands
+  can migrate incrementally.
+- Prefer compact, readable, scrollback-friendly CLI output. Adapt presentation to terminal
+  capabilities and keep machine-readable output clean. Favor existing Effect and Node capabilities
+  over additional UI dependencies; reserve full TUI frameworks for persistent interactive
+  experiences.
 - Write structured execution logs to journald with invocation IDs, useful inputs and operation
   context, durations, outcomes, and error details including stack traces when available.
-- Display subprocess stderr live and retain it in execution logs. Keep normal command output
-  separate from logs.
+- Always retain subprocess stderr in journald. Capture noisy stderr by default and show captured
+  diagnostics on failure. Stream stderr live for interactive subprocesses or when `--verbose` is
+  set. Keep normal command output separate from logs.
 - When investigating failures in `packages/commands/`, inspect existing journald execution logs
   before rerunning potentially state-changing commands. Use
   `journalctl -t mb-<command> --since "1 hour ago" -o json-pretty --no-pager`, then filter by
@@ -154,8 +159,8 @@
   Managed configuration changes alone do not justify adding documentation.
 - Use declared formatters through existing scripts or `pnpm exec`. Do not download undeclared
   formatters.
-- When debugging behavior in a live Emacs session, suggest running `M-x server-start` so
-  `emacsclient` can inspect the actual buffers, windows, modes, and effective keybindings.
+- Use `env -u ALTERNATE_EDITOR emacsclient --eval` for read-only queries in the affected frame,
+  window, and buffer. If the server is unreachable, check `systemctl --user status emacs.service`.
 
 ## Intent Ledger
 
