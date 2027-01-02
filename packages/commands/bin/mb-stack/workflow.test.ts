@@ -1,14 +1,19 @@
 import assert from "node:assert/strict";
 import { spawn, spawnSync } from "node:child_process";
 import type { SpawnSyncReturns } from "node:child_process";
+import { once } from "node:events";
 import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { createServer } from "node:net";
+import type { Socket } from "node:net";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import process from "node:process";
 import test from "node:test";
 import type { TestContext } from "node:test";
 
-import type { MergeResult } from "./merge.ts";
+import type { mergeJson } from "./json-output.ts";
+
+type MergeResult = ReturnType<typeof mergeJson>;
 
 const cli = new URL("./index.ts", import.meta.url).pathname;
 
@@ -33,6 +38,7 @@ interface FakeState {
   close?: boolean;
   failBeforeCreate?: boolean;
   loseReceipt?: boolean;
+  failStackWrite?: boolean;
   merge?: {
     result: "merged" | "pending" | "enqueued" | "failed" | "rejected";
     existing?: boolean;
@@ -74,7 +80,16 @@ const pending = (sha) => ({
   }
 });
 if (method === "GET") {
-  if (endpoint === "") out({full_name: "octocat/project", default_branch: "main"});
+  if (endpoint === "") {
+    const respond = () => out({full_name: "octocat/project", default_branch: "main"});
+    if (process.env.TEST_REPOSITORY_GATE) {
+      const gate = require("node:net").createConnection(process.env.TEST_REPOSITORY_GATE);
+      gate.once("data", () => {
+        gate.end();
+        respond();
+      });
+    } else respond();
+  }
   else if (endpoint === "/git/ref/heads/main") out(ref("main"));
   else if (endpoint === "/git/matching-refs/heads/mb-stack/") {
     if (state.lag > 0 && state.pulls.length > 0) {
@@ -140,9 +155,17 @@ if (method === "GET") {
     const lose = state.loseReceipt;
     state.loseReceipt = false;
     save();
-    if (lose) process.exit(45);
+    if (lose) {
+      console.error("Lost the PR creation receipt.");
+      process.exit(45);
+    }
     out({number});
   } else if (endpoint === "/stacks" || endpoint === "/stacks/11/add") {
+    if (state.failStackWrite) {
+      save();
+      console.error("Could not send the stack write.");
+      process.exit(46);
+    }
     if ((endpoint === "/stacks" && state.stack.length) ||
         input.pull_requests.some(n => state.stack.includes(n))) process.exit(46);
     state.stack.push(...input.pull_requests);
@@ -169,6 +192,7 @@ interface WorkflowFixture {
   git(...args: string[]): string;
   remote(...args: string[]): string;
   commit(file: string, text: string, subject: string, body?: string): string;
+  run(...args: string[]): SpawnSyncReturns<string>;
   success(...args: string[]): string;
   failure(tag: string, ...args: string[]): void;
   state(): FakeState;
@@ -269,8 +293,18 @@ exec "$TEST_GIT" "$@"
       encoding: "utf8",
     }).sort(byName),
   });
-  return { cwd, env, base, git, remote, commit, success, failure, state, save, gitState };
+  return { cwd, env, base, git, remote, commit, run, success, failure, state, save, gitState };
 }
+
+test("update reports a dirty working tree without publishing", (t) => {
+  const f = fixture(t);
+  f.commit("one", "one\n", "first");
+  writeFileSync(path.join(f.cwd, "one"), "uncommitted\n");
+  const refused = f.run("up");
+  assert.equal(refused.status, 1, refused.stderr);
+  assert.equal(refused.stderr.trim(), "Commit or set aside tracked changes first.");
+  assert.deepEqual(f.state().writes, []);
+});
 
 test("preview is read-only; publication assigns IDs, obeys WIP, and retries without changing PR text", (t) => {
   const f = fixture(t);
@@ -285,7 +319,11 @@ test("preview is read-only; publication assigns IDs, obeys WIP, and retries with
   assert.match(preview, /SKIP .*fourth/u);
   assert.deepEqual(f.gitState(), prior);
   assert.deepEqual(f.state().writes, []);
-  f.success("u");
+  const publication: unknown = JSON.parse(f.success("u", "--json"));
+  assert.partialDeepStrictEqual(publication, {
+    dryRun: false,
+    target: { branch: "topic" },
+  });
   const ids = f
     .git(
       "log",
@@ -309,7 +347,7 @@ test("preview is read-only; publication assigns IDs, obeys WIP, and retries with
   );
   assert.equal(f.git("for-each-ref", "--format=%(refname:short)", "refs/heads"), "main\ntopic");
   const published = f.gitState();
-  assert.match(f.success("update"), /Already up to date/u);
+  assert.match(f.success("update"), /2 unchanged · 2 skipped/u);
   assert.deepEqual(f.gitState(), published);
   f.save({
     ...first,
@@ -318,7 +356,13 @@ test("preview is read-only; publication assigns IDs, obeys WIP, and retries with
   const remoteEdited = f.state();
   writeFileSync(path.join(f.cwd, "one"), "local edit\n");
   f.git("add", "one");
-  f.success("a", "1", "-u");
+  const amended: unknown = JSON.parse(f.success("a", "1", "-u", "--json"));
+  assert.partialDeepStrictEqual(amended, {
+    action: "amended",
+    layer: 1,
+    subject: "first",
+    publication: { dryRun: false },
+  });
   assert.deepEqual(f.state(), remoteEdited);
   assert.equal(f.remote("show", `refs/heads/mb-stack/${ids[0]}:one`), "local edit");
 });
@@ -331,7 +375,17 @@ test("resumes from an interrupted push and a lost PR receipt, then extends the s
   f.failure("RemoteSnapshotMismatch", "update");
   assert.equal(f.remote("rev-parse", "refs/heads/mb-stack/beta"), f.git("rev-parse", "HEAD"));
   assert.equal(f.git("for-each-ref", "refs/mb-stack/published"), "");
-  f.save({ ...f.state(), failBeforeCreate: false, loseReceipt: true });
+  f.save({ ...f.state(), failBeforeCreate: false, loseReceipt: true, failStackWrite: true });
+  const refused = f.run("update");
+  assert.equal(refused.status, 1, refused.stderr);
+  assert.match(
+    refused.stderr,
+    /Waiting for GitHub to confirm the exact ordered stack membership\./u,
+  );
+  assert.match(refused.stderr, /Could not send the stack write\./u);
+  assert.doesNotMatch(refused.stderr, /Lost the PR creation receipt\./u);
+  assert.match(refused.stderr, /Completed:\n.*Recovered PR #1/u);
+  f.save({ ...f.state(), failStackWrite: false });
   f.success("update");
   assert.deepEqual(f.state().stack, [1, 2]);
   assert.equal(f.state().pulls.length, 2);
@@ -342,6 +396,7 @@ test("resumes from an interrupted push and a lost PR receipt, then extends the s
     "/pulls",
     "/pulls",
     "/pulls",
+    "/stacks",
     "/stacks",
     "/pulls",
     "/stacks/11/add",
@@ -507,43 +562,97 @@ test("edit leaves replay conflicts to Git and publishes only on successful --don
   assert.match(f.git("status", "--short"), /UU shared/u);
   writeFileSync(path.join(f.cwd, "shared"), "resolved top\n");
   f.git("add", "shared");
-  f.success("edit", "--done", "-u");
+  const receipt = f.success("edit", "--done", "-u");
+  assert.match(receipt, /^Edit finished\.\ntopic → origin\/main/u);
+  assert.match(receipt, /\+ +Created +[0-9a-f]+ +bottom edited\n +https:\/\/example\.invalid\/1/u);
+  assert.match(receipt, /\b2 created\b/u);
   assert.equal(f.git("branch", "--show-current"), "topic");
   assert.equal(f.remote("show", "refs/heads/mb-stack/alpha:shared"), "edited bottom");
   assert.equal(f.remote("show", "refs/heads/mb-stack/beta:shared"), "resolved top");
   assert.deepEqual(f.state().stack, [1, 2]);
 });
 
-test("interactive edit offers existing commit numbers and accepts the highlighted layer", async (t) => {
-  const f = fixture(t);
-  f.commit("a", "a", "bottom");
-  const top = f.commit("b", "b", "top");
+function runInTerminal(
+  f: WorkflowFixture,
+  args: readonly string[],
+  onOutput: (transcript: string, send: (input: string) => void) => void,
+): Promise<string> {
   const quote = (arg: string): string => `'${arg.replaceAll("'", "'\\''")}'`;
-  const cmd = [process.execPath, cli, "edit"].map(quote).join(" ");
-  const output = await new Promise<string>((resolve, reject) => {
+  const cmd = `exec ${[process.execPath, cli, ...args].map(quote).join(" ")}`;
+  return new Promise((resolve, reject) => {
     const child = spawn("script", ["-qefc", cmd, "/dev/null"], {
       cwd: f.cwd,
       env: f.env,
       timeout: 10_000,
     });
     let transcript = "";
-    let selected = false;
     child.on("error", reject);
     child.stdout.on("data", (chunk: Buffer) => {
       transcript += chunk.toString();
-      if (!selected && transcript.includes("Select a stack layer")) {
-        selected = true;
-        child.stdin.write("\n");
-      }
+      onOutput(transcript, (input) => {
+        child.stdin.write(input);
+      });
     });
-    child.on("close", (code) => {
+    child.on("close", (code, signal) => {
       if (code === 0) resolve(transcript);
-      else reject(new Error(transcript));
+      else reject(new Error(`Terminal command exited with ${signal ?? code}\n${transcript}`));
     });
   });
+}
+
+test("interactive edit distinguishes identically titled layers and accepts the highlighted layer", async (t) => {
+  const f = fixture(t);
+  const bottom = f.commit("a", "a", "same subject");
+  const top = f.commit("b", "b", "same subject");
+  f.git("config", "core.abbrev", "9");
+  const bottomShort = f.git("rev-parse", "--short", bottom);
+  const topShort = f.git("rev-parse", "--short", top);
+  let selected = false;
+  const output = await runInTerminal(f, ["edit"], (transcript, send) => {
+    if (!selected && transcript.includes("Select a stack layer")) {
+      selected = true;
+      send("\n");
+    }
+  });
+  assert.ok(output.includes(`2  ${topShort}  same subject`), output);
+  assert.ok(output.includes(`1  ${bottomShort}  same subject`), output);
   assert.match(output, /Stopped at layer 2/u);
   assert.equal(f.git("rev-parse", "HEAD"), top);
   f.success("edit", "--abort");
+});
+
+test("interactive merge preview clears its spinner before printing the receipt", async (t) => {
+  const f = fixture(t);
+  f.commit("a", "a", "A", "Stack-Id: alpha");
+  f.success("up");
+  const gatePath = path.join(path.dirname(f.cwd), "merge-gate.sock");
+  const spinner = Promise.withResolvers<undefined>();
+  let connection: Socket | undefined;
+  const gate = createServer((socket) => {
+    connection = socket;
+    void spinner.promise.then(() => socket.end("continue"));
+  });
+  t.after(() => {
+    connection?.destroy();
+    gate.close();
+  });
+  gate.listen(gatePath);
+  await once(gate, "listening");
+
+  // Release the GitHub response only after the CLI has actually drawn the spinner.
+  const label = "Checking merge eligibility…";
+  const output = await runInTerminal(
+    { ...f, env: { ...f.env, TEST_REPOSITORY_GATE: gatePath } },
+    ["merge", "--dry-run"],
+    (transcript) => {
+      if (transcript.includes(label)) spinner.resolve(undefined);
+    },
+  );
+  const lastFrame = output.lastIndexOf(label);
+  const lastClear = output.lastIndexOf("\r\x1b[2K");
+  assert.ok(lastFrame >= 0 && lastClear > lastFrame, output);
+  assert.ok(output.indexOf("octocat/project:main") > lastClear, output);
+  assert.match(output, /Would request merge for 1 layer\./u);
 });
 
 test("merge previews the eligible bottom prefix and submits only its pinned top", (t) => {
@@ -561,12 +670,40 @@ test("merge previews the eligible bottom prefix and submits only its pinned top"
   const before = f.gitState();
   const preview = JSON.parse(f.success("merge", "--dry-run", "--json")) as MergeResult;
   assert.deepEqual(
-    preview.layers.map((layer: { pullRequest: number }) => layer.pullRequest),
+    preview.layers.map(({ pullRequest }) => pullRequest),
     [1, 2],
   );
   assert.deepEqual(preview.blocker, { layer: 3, pullRequest: 3, reason: "review pending" });
   const explicit = JSON.parse(f.success("merge", "-c", "1", "--dry-run", "--json")) as MergeResult;
   assert.equal(explicit.layers.length, 1);
+  const blockedPreview = f.success("merge", "-c", "3", "--dry-run");
+  const rows = blockedPreview.split("\n").filter((line) => line.startsWith("  "));
+  assert.deepEqual(
+    rows.map((line) => line.trim().replace(/ +/gu, " ")),
+    [
+      `✓ Eligible ${f.git("rev-parse", "--short", "HEAD~3")} A`,
+      "https://example.invalid/1",
+      `✓ Eligible ${f.git("rev-parse", "--short", "HEAD~2")} B`,
+      "https://example.invalid/2",
+      `✗ Review pending ${f.git("rev-parse", "--short", "HEAD~1")} C`,
+      "https://example.invalid/3",
+    ],
+  );
+  for (const [index, row] of rows.entries()) {
+    if (index % 2 === 0)
+      assert.equal(rows[index + 1]?.indexOf("https://"), row.lastIndexOf(" ") + 1);
+  }
+  assert.match(
+    blockedPreview,
+    /Requested 3 layers; only 2 are eligible\. No merge would be requested\./u,
+  );
+  const refused = f.run("merge", "-c", "3", "--base", "main", "--remote", "origin");
+  assert.equal(refused.status, 1, refused.stderr);
+  assert.equal(refused.stdout, "");
+  assert.match(
+    refused.stderr,
+    /Not merging: Layer 3: review pending\. Requested 3; 2 eligible\.\nNo merge was requested\. Add --dry-run to the same command to preview the request\./u,
+  );
   f.failure("MergeNotEligible", "merge", "-c", "3");
   assert.deepEqual(f.state().writes, state.writes);
   assert.deepEqual(f.gitState(), before);
@@ -597,10 +734,12 @@ test("merge distinguishes pending, queued, conflicting and rejected requests", (
   const queued = JSON.parse(f.success("merge", "--json")) as MergeResult;
   assert.equal(queued.outcome, "queued");
   assert.equal(queued.mergeSha, null);
+  f.save({ ...state, merge: { result: "enqueued", existing: true } });
+  assert.match(f.success("merge"), /◷ +Queued—not merged/u);
   const pr = state.pulls[0];
   assert.ok(pr);
   f.save({ ...state, pulls: [{ ...pr, queued: true }] });
-  assert.match(f.success("status"), /queued/u);
+  assert.match(f.success("status"), /◷ +Queued/u);
   f.failure("MergeNotEligible", "merge");
 
   f.save({ ...state, merge: { result: "enqueued", existing: true, stale: true } });
@@ -638,7 +777,11 @@ test("adoption is read-only in preview, refuses local edits, and records exact h
     [1, 2],
   );
   assert.deepEqual(f.gitState(), before);
-  f.success("adopt");
+  const receipt = f.success("adopt");
+  const short = f.git("rev-parse", "--short", "HEAD");
+  assert.ok(receipt.includes(`✓  Tracked locally  ${short}  B\n`), receipt);
+  assert.match(receipt, / B\n {2,}https:\/\/example\.invalid\/2\n/u);
+  assert.match(receipt, /it does not publish/u);
   assert.equal(f.git("rev-parse", "refs/mb-stack/published/beta"), b);
   assert.equal(
     f.git("for-each-ref", "--format=%(refname)", "refs/mb-stack/work").split("\n").length,

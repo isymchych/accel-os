@@ -20,6 +20,7 @@ export const headBranch = (id: StackId): StackHeadBranch => `mb-stack/${id}`;
 export interface LocalLayer {
   readonly number: number;
   readonly sha: CommitSha;
+  readonly shortSha: string;
   readonly subject: string;
   readonly id: StackId | null;
   readonly wip: "wip" | "above-wip" | null;

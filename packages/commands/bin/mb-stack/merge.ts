@@ -11,7 +11,14 @@ import { readTracking, requireObject } from "./publication-git.ts";
 import { planPublication, requireLinked } from "./reconcile.ts";
 import type { PlannedLayer, PublicationPlan, Tracking } from "./reconcile.ts";
 import { mismatch, publicationIds, readPublicationSnapshot, retryObservation } from "./snapshot.ts";
-import type { CommitSha, PullRequest, PullSignals, RemoteSnapshot, StackId } from "./stack.ts";
+import type {
+  CommitSha,
+  LocalLayer,
+  PullRequest,
+  PullSignals,
+  RemoteSnapshot,
+  StackId,
+} from "./stack.ts";
 
 interface MergeOptions extends TargetOptions {
   readonly count: number | null;
@@ -19,18 +26,16 @@ interface MergeOptions extends TargetOptions {
 }
 
 interface Blocker {
-  readonly layer: number;
-  readonly pullRequest: number | null;
+  readonly layer: LocalLayer;
+  readonly pull: PullRequest | null;
   readonly reason: string;
 }
 
 interface MergeSelectionDetails {
   readonly blocker: Blocker | null;
   readonly layers: readonly {
-    readonly layer: number;
-    readonly subject: string;
-    readonly pullRequest: number;
-    readonly sha: CommitSha;
+    readonly layer: LocalLayer;
+    readonly pull: PullRequest;
   }[];
 }
 
@@ -49,9 +54,14 @@ export type MergeResult = MergeSummary &
   (
     | { readonly outcome: "preview" }
     | {
-        readonly outcome: "pending" | "queued" | "merged";
+        readonly outcome: "pending" | "queued";
         readonly requestId: string | null;
-        readonly mergeSha: CommitSha | null;
+        readonly message: string;
+      }
+    | {
+        readonly outcome: "merged";
+        readonly requestId: string | null;
+        readonly mergeSha: CommitSha;
         readonly message: string;
       }
   );
@@ -125,18 +135,13 @@ function selectPrefix(
         );
     if (reason !== null || !pull) {
       blocker = {
-        layer: layer.number,
-        pullRequest: pull?.number ?? null,
+        layer,
+        pull,
         reason: reason ?? "not published",
       };
       break;
     }
-    layers.push({
-      layer: layer.number,
-      subject: layer.subject,
-      pullRequest: pull.number,
-      sha: pull.head.sha,
-    });
+    layers.push({ layer, pull });
     tip = pull;
   }
   return tip && (count === null || layers.length === count)
@@ -189,12 +194,12 @@ export function runMerge(cwd: string, options: MergeOptions): SubprocessEffect<M
       stackNumber: plan.stack?.number ?? null,
       requestedCount: options.count,
     };
-    if (options.dryRun) return { ...summary, outcome: "preview" as const };
+    if (options.dryRun) return { ...summary, outcome: "preview" };
     if (!selection.eligible) {
       const reason =
         selection.blocker === null
           ? "No further eligible layers."
-          : `Layer ${selection.blocker.layer}: ${selection.blocker.reason}.`;
+          : `Layer ${selection.blocker.layer.number}: ${selection.blocker.reason}.`;
       return yield* Effect.fail(
         new StackRejection({
           code: "MergeNotEligible",
@@ -225,12 +230,13 @@ export function runMerge(cwd: string, options: MergeOptions): SubprocessEffect<M
         }),
       );
     }
-    return {
+    const accepted = {
       ...summary,
-      outcome: receipt.status === "enqueued" ? ("queued" as const) : receipt.status,
       requestId,
-      mergeSha: receipt.status === "merged" ? receipt.details.sha : null,
       message: receipt.details.message,
     };
+    return receipt.status === "merged"
+      ? { ...accepted, outcome: "merged", mergeSha: receipt.details.sha }
+      : { ...accepted, outcome: receipt.status === "enqueued" ? "queued" : receipt.status };
   });
 }

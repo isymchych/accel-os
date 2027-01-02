@@ -43,6 +43,17 @@ interface ErrorDetails {
   readonly cause?: unknown;
 }
 
+export class SubprocessFailed extends Data.TaggedError("SubprocessFailed")<
+  ErrorDetails & {
+    readonly executable: "git" | "gh";
+    readonly args: readonly string[];
+    readonly exitCode: number;
+    readonly stderr: string;
+    readonly streamed: boolean;
+    readonly summary: string;
+  }
+> {}
+
 export class StackRejection extends Data.TaggedError("StackRejection")<
   ErrorDetails & { readonly code: RejectionCode }
 > {}

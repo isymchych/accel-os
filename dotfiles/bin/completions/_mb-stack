@@ -42,8 +42,14 @@ _mb-stack() {
       ;;
     argument)
       case $words[1] in
-        status|s|st) _arguments "${common[@]}" '--local[inspect cached Git state only]' ;;
-        update|u|up) _arguments "${common[@]}" "${preview[@]}" "${count[@]}" '--nr[skip a normal rebase]' ;;
+        status|s|st)
+          _arguments "${common[@]}" '--local[inspect cached Git state only]' \
+            '--detail[show separate CI, review, merge, and publication signals]'
+          ;;
+        update|u|up)
+          _arguments "${common[@]}" "${preview[@]}" "${count[@]}" '--nr[skip a normal rebase]' \
+            '--verbose[stream Git and GitHub diagnostics and show publication steps]'
+          ;;
         amend|a) _arguments "${common[@]}" "${edit_flags[@]}" '1:layer number:' ;;
         edit|e)
           _arguments "${common[@]}" "${edit_flags[@]}" \

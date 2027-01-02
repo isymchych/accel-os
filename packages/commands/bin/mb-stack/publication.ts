@@ -2,8 +2,8 @@ import { Effect, Result } from "effect";
 
 import { logEvent } from "../../lib/execution-log.ts";
 import type { Destination } from "./destination.ts";
-import { StackRejection } from "./errors.ts";
-import type { SnapshotMismatch } from "./errors.ts";
+import { SnapshotMismatch, StackRejection } from "./errors.ts";
+import type { WriteUnconfirmed } from "./errors.ts";
 import { publishedRef, updateRefs } from "./git.ts";
 import type { GitClient, LocalHistory } from "./git.ts";
 import type { SubprocessEffect } from "./process.ts";
@@ -49,18 +49,17 @@ interface ObservedPublication {
   readonly expectedHeads: ReadonlyMap<StackId, ExpectedHead>;
 }
 
-type ExpectedWrite =
+type ExpectedWrite = { readonly receipt: Result.Result<number, WriteUnconfirmed> } & (
   | {
       readonly kind: "pull";
       readonly id: StackId;
-      readonly receiptNumber: number | null;
     }
   | {
       readonly kind: "stack";
       readonly members: readonly number[];
       readonly existingStack: number | null;
-      readonly receiptNumber: number | null;
-    };
+    }
+);
 
 function checkHeads(
   snapshot: RemoteSnapshot,
@@ -102,9 +101,10 @@ function checkWrite(
   base: string,
   expected: ExpectedWrite,
 ): Result.Result<void, SnapshotMismatch> {
+  const receipt = Result.isSuccess(expected.receipt) ? expected.receipt.success : null;
   if (expected.kind === "pull") {
     const pull = snapshot.pulls.get(expected.id);
-    return pull && (expected.receiptNumber === null || pull.number === expected.receiptNumber)
+    return pull && (receipt === null || pull.number === receipt)
       ? Result.succeed(undefined)
       : Result.fail(
           mismatch(
@@ -120,7 +120,7 @@ function checkWrite(
     !linked?.open ||
     linked.base !== base ||
     (expected.existingStack !== null && linked.number !== expected.existingStack) ||
-    (expected.receiptNumber !== null && linked.number !== expected.receiptNumber) ||
+    (receipt !== null && linked.number !== receipt) ||
     members?.join(",") !== expected.members.join(",")
   ) {
     return Result.fail(
@@ -143,7 +143,20 @@ function observePublication(
       yield* Effect.fromResult(checkWrite(snapshot, publication.destination.base, expectedWrite));
     }
     return snapshot;
-  }).pipe(Effect.retry(retryObservation));
+  }).pipe(
+    Effect.retry(retryObservation),
+    Effect.mapError((error) => {
+      const receipt = expectedWrite?.receipt;
+      // A failed receipt matters only if we could not confirm that particular write.
+      if (!receipt || Result.isSuccess(receipt) || !(error instanceof SnapshotMismatch))
+        return error;
+      return new SnapshotMismatch({
+        code: error.code,
+        message: error.message,
+        cause: receipt.failure,
+      });
+    }),
+  );
 }
 
 export function recordIntents({
@@ -187,7 +200,7 @@ export function ensurePullRequests(
   publication: Publication,
   heads: ObservedPublication,
   progress: UpdateProgress,
-): SubprocessEffect<ObservedPublication> {
+): SubprocessEffect<ObservedPublication & { readonly created: ReadonlySet<StackId> }> {
   return Effect.gen(function* () {
     const {
       destination: { git, github, base },
@@ -195,6 +208,7 @@ export function ensurePullRequests(
     } = publication;
     let { snapshot } = heads;
     const expectedHeads = new Map(heads.expectedHeads);
+    const created = new Set<StackId>();
     for (const [index, row] of batch.entries()) {
       const { id, sha } = row.layer;
       if (snapshot.pulls.get(id)) continue;
@@ -208,15 +222,16 @@ export function ensurePullRequests(
       snapshot = yield* observePublication(publication, expectedHeads, {
         kind: "pull",
         id,
-        receiptNumber: Result.isSuccess(receipt) ? receipt.success : null,
+        receipt,
       });
       const pull = snapshot.pulls.get(id);
       if (pull) {
+        created.add(id);
         expectedHeads.set(id, { sha, pullNumber: pull.number });
         if (Result.isFailure(receipt)) yield* progress.record(`Recovered PR #${pull.number}`);
       }
     }
-    return { snapshot, expectedHeads };
+    return { snapshot, expectedHeads, created };
   });
 }
 
@@ -289,7 +304,7 @@ export function ensureStackMembership(
       kind: "stack",
       members,
       existingStack,
-      receiptNumber: Result.isSuccess(receipt) ? receipt.success : null,
+      receipt,
     });
     if (Result.isFailure(receipt)) {
       yield* progress.record(

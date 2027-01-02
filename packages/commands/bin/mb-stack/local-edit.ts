@@ -18,6 +18,7 @@ import {
   requireIdle,
 } from "./git.ts";
 import type { GitClient, LocalHistory } from "./git.ts";
+import { clean } from "./output.ts";
 import type { SubprocessEffect, SubprocessEnvironment } from "./process.ts";
 import type { CommitSha, LocalLayer } from "./stack.ts";
 
@@ -66,7 +67,7 @@ function select(layers: readonly LocalLayer[], options: EditOptions): LocalEffec
       Prompt.Select({
         message: "Select a stack layer (1 is the bottom):",
         choices: [...layers].reverse().map((layer) => ({
-          title: `${layer.number}  ${layer.subject.replace(/\p{Cc}/gu, "?")}`,
+          title: `${layer.number}  ${layer.shortSha}  ${clean(layer.subject)}`,
           value: layer,
         })),
       }),

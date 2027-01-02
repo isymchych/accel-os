@@ -1,7 +1,7 @@
 import { Effect, Schema } from "effect";
 
 import { GitHubReadFailed, SnapshotMismatch, StackRejection, WriteUnconfirmed } from "./errors.ts";
-import { commandResult, readCommand } from "./process.ts";
+import { commandResult, readCommand, subprocessFailure } from "./process.ts";
 import type { SubprocessEffect } from "./process.ts";
 import { headBranch, Sha1CommitSchema as Sha } from "./stack.ts";
 import type { CommitSha, NativeStack, PullRequest, PullSignals, StackId } from "./stack.ts";
@@ -293,33 +293,35 @@ export function createGitHubClient(
   return Effect.succeed({
     requestMerge: (pr: PullRequest) =>
       Effect.gen(function* () {
-        const { stdout } = yield* commandResult(
-          "gh",
-          [
-            "api",
-            "--hostname",
-            "github.com",
-            "--method",
-            "PUT",
-            "--include",
-            ...versionHeaders,
-            "--input",
-            "-",
-            `${path}/pulls/${pr.number}/merge-async`,
-          ],
-          cwd,
-          {
-            input: JSON.stringify({
-              sha: pr.head.sha,
-              merge_action: "default",
-              bypass_rules: false,
-            }),
-          },
-        ).pipe(Effect.mapError((cause) => unconfirmedMerge(pr.number, cause)));
+        const args = [
+          "api",
+          "--hostname",
+          "github.com",
+          "--method",
+          "PUT",
+          "--include",
+          ...versionHeaders,
+          "--input",
+          "-",
+          `${path}/pulls/${pr.number}/merge-async`,
+        ];
+        const result = yield* commandResult("gh", args, cwd, {
+          input: JSON.stringify({
+            sha: pr.head.sha,
+            merge_action: "default",
+            bypass_rules: false,
+          }),
+        }).pipe(Effect.mapError((cause) => unconfirmedMerge(pr.number, cause)));
+        const { stdout } = result;
+        const unconfirmed = (cause?: unknown): WriteUnconfirmed =>
+          unconfirmedMerge(
+            pr.number,
+            result.code === 0 ? cause : subprocessFailure("gh", args, result, cause),
+          );
         // gh prints the body for HTTP errors as well, including the pending receipt on 409.
         const boundary = /\r?\n\r?\n/u.exec(stdout);
         const code = /^HTTP\/\S+ (\d{3})\b/u.exec(stdout)?.[1];
-        if (!boundary || !code) return yield* Effect.fail(unconfirmedMerge(pr.number));
+        if (!boundary || !code) return yield* Effect.fail(unconfirmed());
         const body = stdout.slice(boundary.index + boundary[0].length);
         if (["400", "403", "404", "422"].includes(code)) {
           const { message } = yield* Schema.decodeUnknownEffect(ApiMessage)(body).pipe(
@@ -332,10 +334,9 @@ export function createGitHubClient(
             }),
           );
         }
-        if (!["200", "202", "409"].includes(code))
-          return yield* Effect.fail(unconfirmedMerge(pr.number));
+        if (!["200", "202", "409"].includes(code)) return yield* Effect.fail(unconfirmed());
         return yield* Schema.decodeUnknownEffect(Schema.fromJsonString(MergeResponse))(body).pipe(
-          Effect.mapError((cause) => unconfirmedMerge(pr.number, cause)),
+          Effect.mapError(unconfirmed),
         );
       }),
     mergeResult: (number, uuid) => get(MergeResponse, `/pulls/${number}/merge-async/${uuid}`),

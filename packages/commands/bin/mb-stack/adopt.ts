@@ -12,16 +12,16 @@ import { planPublication, requireLinked } from "./reconcile.ts";
 import type { Tracking } from "./reconcile.ts";
 import { publicationIds, readPublicationSnapshot, retryObservation } from "./snapshot.ts";
 import { headBranch } from "./stack.ts";
-import type { CommitSha, PullRequest } from "./stack.ts";
+import type { CommitSha, LocalLayer, PullRequest } from "./stack.ts";
 
-interface AdoptResult {
+export interface Adoption {
   readonly repository: string;
   readonly base: string;
   readonly dryRun: boolean;
   readonly layers: readonly {
-    readonly layer: number;
-    readonly pullRequest: number;
-    readonly sha: CommitSha;
+    readonly layer: LocalLayer;
+    readonly pull: PullRequest;
+    readonly needsTracking: boolean;
   }[];
   readonly changed: boolean;
 }
@@ -45,7 +45,7 @@ function exactPublication(
 export function runAdopt(
   cwd: string,
   options: TargetOptions & { readonly dryRun: boolean },
-): SubprocessEffect<AdoptResult> {
+): SubprocessEffect<Adoption> {
   return Effect.gen(function* () {
     const destination = yield* readDestination(cwd, options);
     const { git, localBranch, repo, base, target, prefix, intents } = destination;
@@ -58,7 +58,8 @@ export function runAdopt(
     const tracking = new Map(yield* readTracking(git, ids, intents));
     const adopted = [];
     const edits: RefEdit[] = [];
-    for (const { id, sha, number } of history.layers) {
+    for (const layer of history.layers) {
+      const { id, sha, number } = layer;
       if (!id) continue;
       const pull = snapshot.pulls.get(id);
       const head = snapshot.heads.get(headBranch(id));
@@ -72,10 +73,12 @@ export function runAdopt(
           }),
         );
       }
-      if (saved?.baseline !== sha) edits.push({ ref: publishedRef(id), next: sha, previous: null });
-      if (saved?.intent !== sha) edits.push({ ref: `${prefix}${id}`, next: sha, previous: null });
+      const needsBaseline = saved?.baseline !== sha;
+      const needsIntent = saved?.intent !== sha;
+      if (needsBaseline) edits.push({ ref: publishedRef(id), next: sha, previous: null });
+      if (needsIntent) edits.push({ ref: `${prefix}${id}`, next: sha, previous: null });
       tracking.set(id, { baseline: sha, intent: sha });
-      adopted.push({ layer: number, pullRequest: pull.number, sha });
+      adopted.push({ layer, pull, needsTracking: needsBaseline || needsIntent });
     }
     const plan = yield* Effect.fromResult(
       planPublication({
@@ -109,7 +112,17 @@ export function runAdopt(
       const head = history.layers.at(-1)?.sha ?? history.mergeBase;
       yield* updateRefs(git, edits, [{ ref: localBranch, sha: head }]);
     }
-    yield* logEvent("adoption_finished", { cwd, ...options, repo, base, adopted });
+    yield* logEvent("adoption_finished", {
+      cwd,
+      ...options,
+      repo,
+      base,
+      adopted: adopted.map(({ layer, pull }) => ({
+        layer: layer.number,
+        pullRequest: pull.number,
+        sha: layer.sha,
+      })),
+    });
     return {
       repository: repo,
       base,

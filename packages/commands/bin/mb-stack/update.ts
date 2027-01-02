@@ -20,7 +20,7 @@ import {
 } from "./publication.ts";
 import type { Publication, UpdateProgress } from "./publication.ts";
 import { planPublication, preparePublicationBatch } from "./reconcile.ts";
-import type { PlannedLayer, PublicationPlan, Tracking } from "./reconcile.ts";
+import type { PublicationPlan, Tracking } from "./reconcile.ts";
 import {
   mismatch,
   publicationIds,
@@ -31,27 +31,12 @@ import {
 import { headBranch, StackIdSchema } from "./stack.ts";
 import type { CommitSha, LocalLayer, RemoteSnapshot, StackId } from "./stack.ts";
 import { correlate } from "./status.ts";
-import type { StackStatus } from "./status.ts";
+import type { StackStatus, StatusLayer } from "./status.ts";
 
 export interface UpdateOptions extends TargetOptions {
   readonly count: number | null;
   readonly dryRun: boolean;
   readonly nr: boolean;
-}
-
-type PublicLayerPlan = Pick<PlannedLayer, "branch" | "expected" | "action" | "push"> &
-  Pick<LocalLayer, "number" | "subject" | "id" | "wip"> & {
-    readonly createPull: boolean;
-    readonly pullRequest: number | null;
-  };
-
-interface UpdatePreview {
-  readonly rebase: boolean;
-  readonly assignIds: readonly number[];
-  readonly merged: readonly Pick<LocalLayer, "number" | "id" | "subject">[];
-  readonly stackAction: PublicationPlan["stackAction"];
-  readonly stackNumber: number | null;
-  readonly layers: readonly PublicLayerPlan[];
 }
 
 interface UpdateSummary {
@@ -61,33 +46,23 @@ interface UpdateSummary {
     readonly sha: CommitSha;
     readonly base: string;
   };
-  readonly plan: UpdatePreview;
+  readonly plan: PublicationPlan;
   readonly completed: readonly string[];
 }
 
-export type UpdateResult = UpdateSummary &
-  ({ readonly dryRun: true } | { readonly dryRun: false; readonly status: StackStatus });
+type AppliedOutcome = "created" | "updated" | "unchanged";
+export type SkipReason = NonNullable<LocalLayer["wip"]> | "outside-count";
+type LayerOutcome = AppliedOutcome | { readonly skipped: SkipReason };
 
-function summarize(plan: PublicationPlan): UpdatePreview {
-  return {
-    rebase: plan.rebase,
-    assignIds: plan.assignIds,
-    merged: plan.merged.map(({ number, id, subject }) => ({ number, id, subject })),
-    stackAction: plan.stackAction,
-    stackNumber: plan.stack?.number ?? null,
-    layers: plan.rows.map(({ layer, branch, expected, action, push, pull }) => ({
-      number: layer.number,
-      subject: layer.subject,
-      id: layer.id,
-      branch,
-      expected,
-      action,
-      push,
-      createPull: action !== "skip" && pull === null,
-      pullRequest: pull?.number ?? null,
-      wip: layer.wip,
-    })),
-  };
+interface UpdatedStatus extends StackStatus {
+  readonly layers: readonly (StatusLayer & { readonly outcome: LayerOutcome })[];
+}
+
+export type UpdateResult = UpdateSummary &
+  ({ readonly dryRun: true } | { readonly dryRun: false; readonly status: UpdatedStatus });
+
+export function publicationSkip(layer: LocalLayer): SkipReason {
+  return layer.wip ?? "outside-count";
 }
 
 function verifyLocalHead(
@@ -319,21 +294,18 @@ export function runUpdate(
     return Effect.gen(function* () {
       const prepared = yield* prepareUpdate(cwd, options);
       const { localBranch, repo, remote, base, target } = prepared.destination;
-      const summaryTarget = {
-        branch: localBranch.slice("refs/heads/".length),
-        repository: repo,
-        remote,
-        base,
-        sha: target,
+      const summary = {
+        target: {
+          branch: localBranch.slice("refs/heads/".length),
+          repository: repo,
+          remote,
+          base,
+          sha: target,
+        },
+        plan: prepared.preview,
+        completed: progress.completed,
       };
-      if (options.dryRun) {
-        return {
-          dryRun: true as const,
-          target: summaryTarget,
-          plan: summarize(prepared.preview),
-          completed: progress.completed,
-        };
-      }
+      if (options.dryRun) return { ...summary, dryRun: true as const };
 
       const publication = yield* preparePublication(prepared, options.count, progress);
       yield* recordIntents(publication);
@@ -341,13 +313,20 @@ export function runUpdate(
       const pulls = yield* ensurePullRequests(publication, heads, progress);
       const confirmed = yield* ensureStackMembership(publication, pulls, progress);
       const baselines = yield* recordPublication(publication, confirmed, progress);
-      return {
-        dryRun: false as const,
-        target: summaryTarget,
-        plan: summarize(prepared.preview),
-        completed: progress.completed,
-        status: correlate(publication.history.layers, base, baselines, confirmed),
-      };
+      const status = correlate(publication.history.layers, base, baselines, confirmed);
+      const outcomes = new Map<StackId, AppliedOutcome>(
+        publication.batch.map(({ layer, push }) => [
+          layer.id,
+          pulls.created.has(layer.id) ? "created" : push ? "updated" : "unchanged",
+        ]),
+      );
+      const layers = status.layers.map((layer) => ({
+        ...layer,
+        outcome: (layer.id ? outcomes.get(layer.id) : undefined) ?? {
+          skipped: publicationSkip(layer),
+        },
+      }));
+      return { ...summary, dryRun: false as const, status: { ...status, layers } };
     }).pipe(
       Effect.mapError(
         (cause) =>

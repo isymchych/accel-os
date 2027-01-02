@@ -1,3 +1,5 @@
+import { existsSync } from "node:fs";
+
 import { Effect } from "effect";
 
 import { StackRejection } from "./errors.ts";
@@ -232,23 +234,86 @@ export function inspectHistory(git: GitClient, baseSha: CommitSha): SubprocessEf
       "-z",
       "--reverse",
       "--topo-order",
-      "--format=%H%x00%P%x00%s%x00%(trailers:key=Stack-Id,unfold,separator=%x1f)%x00%(trailers:key=commit-id,unfold)",
+      "--format=%H%x00%P%x00%s%x00%(trailers:key=Stack-Id,unfold,separator=%x1f)%x00%(trailers:key=commit-id,unfold)%x00%h",
       `${baseSha}..${head}`,
       "--",
     ]);
-    const fields = raw.split("\0").slice(0, -1);
-    const layers: LocalLayer[] = [];
-    const ids = new Set<string>();
-    let parent = mergeBase;
-    let wip = false;
-    for (let i = 0; i < fields.length; i += 5) {
-      const [sha, parents, subject, trailers, spr] = fields.slice(i, i + 5);
+    const commits = yield* decodeHistory(raw);
+    const layers = yield* readLayers(commits, mergeBase);
+    return {
+      mergeBase,
+      needsRebase: layers.length > 0 && mergeBase !== baseSha,
+      layers,
+    };
+  });
+}
+
+interface HistoryCommit {
+  readonly sha: CommitSha;
+  readonly shortSha: string;
+  readonly parents: readonly CommitSha[];
+  readonly subject: string;
+  readonly stackIds: readonly string[];
+  readonly hasSprId: boolean;
+}
+
+function invalidHistory(message: string): StackRejection {
+  return new StackRejection({ code: "InvalidGitOutput", message });
+}
+
+// Git emits six NUL-terminated fields per commit in the order requested above.
+function decodeHistory(raw: string): Effect.Effect<readonly HistoryCommit[], StackRejection> {
+  return Effect.gen(function* () {
+    if (!raw) return [];
+    const fields = raw.split("\0");
+    if (fields.pop() !== "" || fields.length % 6 !== 0) {
+      return yield* invalidHistory("Git returned an incomplete commit record.");
+    }
+    const commits: HistoryCommit[] = [];
+    for (let i = 0; i < fields.length; i += 6) {
+      const [sha, parentField, subject, trailers, spr, shortSha] = fields.slice(i, i + 6);
       if (
         !isCommitSha(sha) ||
+        parentField === undefined ||
         subject === undefined ||
         trailers === undefined ||
-        parents !== parent
+        spr === undefined
       ) {
+        return yield* invalidHistory("Git returned an invalid commit record.");
+      }
+      const parents = parentField === "" ? [] : parentField.split(" ");
+      if (!parents.every(isCommitSha)) {
+        return yield* invalidHistory(`Git returned invalid parent commit IDs for ${sha}.`);
+      }
+      if (!shortSha || !sha.startsWith(shortSha)) {
+        return yield* invalidHistory(`Git returned an invalid abbreviation for ${sha}.`);
+      }
+      commits.push({
+        sha,
+        shortSha,
+        parents,
+        subject,
+        stackIds: trailers
+          ? trailers.split("\x1f").map((line) => line.replace(/^Stack-Id:\s*/iu, ""))
+          : [],
+        hasSprId: spr !== "",
+      });
+    }
+    return commits;
+  });
+}
+
+function readLayers(
+  commits: readonly HistoryCommit[],
+  mergeBase: CommitSha,
+): Effect.Effect<readonly LocalLayer[], StackRejection> {
+  return Effect.gen(function* () {
+    const layers: LocalLayer[] = [];
+    const ids = new Set<StackId>();
+    let parent = mergeBase;
+    let wip = false;
+    for (const { sha, shortSha, parents, subject, stackIds, hasSprId } of commits) {
+      if (parents.length !== 1 || parents[0] !== parent) {
         return yield* Effect.fail(
           new StackRejection({
             code: "NonLinearHistory",
@@ -257,7 +322,7 @@ export function inspectHistory(git: GitClient, baseSha: CommitSha): SubprocessEf
           }),
         );
       }
-      if (spr) {
+      if (hasSprId) {
         return yield* Effect.fail(
           new StackRejection({
             code: "SprManagedHistory",
@@ -265,11 +330,7 @@ export function inspectHistory(git: GitClient, baseSha: CommitSha): SubprocessEf
           }),
         );
       }
-      const values =
-        trailers === ""
-          ? []
-          : trailers.split("\x1f").map((line) => line.replace(/^Stack-Id:\s*/iu, ""));
-      if (values.length > 1 || (values[0] !== undefined && ids.has(values[0]))) {
+      if (stackIds.length > 1) {
         return yield* Effect.fail(
           new StackRejection({
             code: "DuplicateStackId",
@@ -277,7 +338,7 @@ export function inspectHistory(git: GitClient, baseSha: CommitSha): SubprocessEf
           }),
         );
       }
-      const id = values[0] ?? null;
+      const id = stackIds[0] ?? null;
       if (id !== null && !isStackId(id)) {
         return yield* Effect.fail(
           new StackRejection({
@@ -286,11 +347,20 @@ export function inspectHistory(git: GitClient, baseSha: CommitSha): SubprocessEf
           }),
         );
       }
-      if (id !== null) ids.add(id);
+      if (id !== null) {
+        if (ids.has(id)) {
+          return yield* new StackRejection({
+            code: "DuplicateStackId",
+            message: `Duplicate Stack-Id trailer or value at commit ${sha}.`,
+          });
+        }
+        ids.add(id);
+      }
       const startsWip = subject.startsWith("WIP");
       layers.push({
         number: layers.length + 1,
         sha,
+        shortSha,
         subject,
         id,
         wip: wip ? "above-wip" : startsWip ? "wip" : null,
@@ -298,7 +368,6 @@ export function inspectHistory(git: GitClient, baseSha: CommitSha): SubprocessEf
       wip ||= startsWip;
       parent = sha;
     }
-    return { mergeBase, needsRebase: layers.length > 0 && mergeBase !== baseSha, layers };
+    return layers;
   });
 }
-import { existsSync } from "node:fs";

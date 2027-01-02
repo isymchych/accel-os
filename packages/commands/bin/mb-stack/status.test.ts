@@ -8,7 +8,9 @@ import process from "node:process";
 import test from "node:test";
 import type { TestContext } from "node:test";
 
-import type { Status } from "./status.ts";
+import type { statusJson } from "./json-output.ts";
+
+type Status = ReturnType<typeof statusJson>;
 
 const cli = new URL("./index.ts", import.meta.url).pathname;
 const repo = "octocat/project";
@@ -232,7 +234,7 @@ test("rejects duplicate, empty and SPR trailers and merge commits without GitHub
 test("remote status correlates mixed publication, PR signals and native stack membership without writes", (t) => {
   const f = fixture(t);
   const alpha = f.commit("local bottom", "Stack-Id: alpha");
-  f.commit("local mid edit", "Stack-Id: beta");
+  const localBeta = f.commit("local mid edit", "Stack-Id: beta");
   f.commit("interrupted branch publication", "Stack-Id: delta");
   f.commit("WIP at the top");
   f.commit("polished but not selected");
@@ -306,11 +308,43 @@ test("remote status correlates mixed publication, PR signals and native stack me
     ["PublishedCommitMissing"],
   );
   const human = f.run("st");
+  const shortBeta = f.git("rev-parse", "--short", localBeta);
+  const shortAlpha = f.git("rev-parse", "--short", alpha);
   assert.equal(human.status, 0, human.stderr);
-  assert.match(human.stdout, /topic -> origin\/main/u);
-  assert.match(human.stdout, /#102 +failed +pending +conflicts +modified +local mid edit/u);
-  assert.match(human.stdout, /#99 \(merged\)/u);
-  assert.match(human.stdout, /PR #103 .* no local layer/u);
+  assert.match(human.stdout, /topic → origin\/main · stack #12/u);
+  assert.match(
+    human.stdout,
+    new RegExp(
+      String.raw`◷ +Local changes +${shortBeta} +local mid edit\n +https://github\.com/octocat/project/pull/102`,
+      "u",
+    ),
+  );
+  assert.match(
+    human.stdout,
+    new RegExp(
+      String.raw`✓ +Checks passed +${shortAlpha} +local bottom\n +https://github\.com/octocat/project/pull/101`,
+      "u",
+    ),
+  );
+  assert.match(
+    human.stdout,
+    /\(merged\)[^\n]*\n +https:\/\/github\.com\/octocat\/project\/pull\/99/u,
+  );
+  assert.match(
+    human.stdout,
+    /PR https:\/\/github\.com\/octocat\/project\/pull\/103 .* no local layer/u,
+  );
+  assert.doesNotMatch(human.stdout, /#(?:99|101|102|103)\b/u);
+  const detail = f.run("st", "--detail");
+  assert.equal(detail.status, 0, detail.stderr);
+  assert.match(
+    detail.stdout,
+    new RegExp(
+      String.raw`failed +pending +conflicts +modified +${shortBeta} +local mid edit\n +https://github\.com/octocat/project/pull/102`,
+      "u",
+    ),
+  );
+  assert.doesNotMatch(detail.stdout, /#(?:99|101|102|103)\b/u);
   assert.deepEqual(f.gitState(), before);
 });
 

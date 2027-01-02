@@ -1,3 +1,4 @@
+import { assertNever } from "@accel-os/shared/guards";
 import { Effect } from "effect";
 
 import { logEvent } from "../../lib/execution-log.ts";
@@ -6,12 +7,15 @@ import type { ComparisonTarget } from "./destination.ts";
 import { createGitClient, inspectHistory, publishedRef } from "./git.ts";
 import { createGitHubClient } from "./github.ts";
 import type { GitHubQueries } from "./github.ts";
+import { clean, formatRows, formatShortSha, formatTitle, pullUrl } from "./output.ts";
+import type { RowState } from "./output.ts";
 import type { SubprocessEffect } from "./process.ts";
 import { readGitHubSnapshot } from "./snapshot.ts";
 import { headBranch } from "./stack.ts";
 import type {
   CommitSha,
   LocalLayer,
+  NativeStack,
   PullRequest,
   PullSignals,
   RemoteSnapshot,
@@ -30,12 +34,7 @@ export interface Status extends StackStatus {
   readonly target: ComparisonTarget;
   readonly mergeBase: CommitSha;
   readonly needsRebase: boolean | null;
-  readonly stacks: readonly {
-    readonly number: number;
-    readonly base: string;
-    readonly open: boolean;
-    readonly pullRequests: readonly number[];
-  }[];
+  readonly stacks: readonly NativeStack[];
 }
 
 export function readStatus(cwd: string, options: StatusOptions): SubprocessEffect<Status> {
@@ -67,12 +66,7 @@ export function readStatus(cwd: string, options: StatusOptions): SubprocessEffec
       target,
       mergeBase: history.mergeBase,
       needsRebase: target.comparisonStale ? null : history.needsRebase,
-      stacks: (snapshot?.stacks ?? []).map(({ number, base, open, members }) => ({
-        number,
-        base,
-        open,
-        pullRequests: members.map((member) => member.number),
-      })),
+      stacks: snapshot?.stacks ?? [],
       ...correlate(history.layers, target.branch, baselines, snapshot),
     };
   });
@@ -86,25 +80,65 @@ function formatMerge({ pullRequest: pr, signals }: StatusLayer): string {
   return signals?.merge ?? "unknown";
 }
 
-function formatLayer(layer: StatusLayer): string {
+function formatDetailLayer(layer: StatusLayer, shaWidth: number, color: boolean): string {
+  const { shortSha } = layer;
   const pr = layer.pullRequest;
   const signals = layer.signals;
   const unknownSignal = pr?.state === "open" ? "unknown" : "-";
   const wip = layer.wip === "wip" ? " [WIP]" : layer.wip === "above-wip" ? " [above WIP]" : "";
-  return [
+  const columns = [
     String(layer.number).padEnd(5),
-    (pr ? `#${pr.number}` : "-").padEnd(7),
     (signals?.ci ?? unknownSignal).padEnd(8),
     (signals?.review ?? unknownSignal).padEnd(18),
-    formatMerge(layer).padEnd(14),
+    clean(formatMerge(layer)).padEnd(14),
     layer.publication.padEnd(14),
-    layer.subject + wip,
+    "",
   ].join(" ");
+  const commit = formatShortSha(shortSha, shaWidth, color);
+  const titleColumn = columns.length + Math.max(shortSha.length, shaWidth) + 1;
+  return `${columns}${commit} ${formatTitle(layer.subject + wip, pullUrl(pr), titleColumn)}`;
 }
 
-export function formatStatus(status: Status): string {
+function layerSummary({ wip, publication, pullRequest: pr, signals }: StatusLayer): RowState {
+  if (publication === "inconsistent") return { style: "blocked", label: "Inconsistent" };
+  if (wip === "wip") return { style: "inactive", label: "WIP" };
+  if (wip === "above-wip") return { style: "inactive", label: "Above WIP" };
+  if (pr?.state === "merged") return { style: "passed", label: "Merged" };
+  if (pr?.state === "closed") return { style: "inactive", label: "Closed" };
+  if (publication === "modified") return { style: "pending", label: "Local changes" };
+  if (publication === "branch-only") return { style: "inactive", label: "Branch only" };
+  if (publication === "not-checked") return { style: "inactive", label: "Not checked" };
+  if (!pr) return { style: "inactive", label: "Unpublished" };
+  return openPullSummary(pr, signals);
+}
+
+function openPullSummary(pr: PullRequest, signals: PullSignals | null): RowState {
+  if (signals?.queued) return { style: "pending", label: "Queued" };
+  if (pr.draft) return { style: "inactive", label: "Draft" };
+  if (signals?.conflicts) return { style: "blocked", label: "Conflicts" };
+  if (!signals) return { style: "pending", label: "Checks unknown" };
+  if (signals.ci === "failed") return { style: "blocked", label: "CI failed" };
+  if (signals.review === "changes-requested")
+    return { style: "blocked", label: "Changes requested" };
+  if (signals.ci === "pending") return { style: "pending", label: "CI pending" };
+  if (signals.review === "pending") return { style: "pending", label: "Review pending" };
+  if (signals.ci === "unknown") return { style: "pending", label: "CI unknown" };
+  if (signals.review === "unknown") return { style: "pending", label: "Review unknown" };
+  if (signals.merge !== "clean" && signals.merge !== "has_hooks")
+    return { style: "pending", label: clean(`Merge ${signals.merge}`) };
+  return signals.ci === "passed"
+    ? { style: "passed", label: "Checks passed" }
+    : { style: "unchanged", label: "Published" };
+}
+
+export function formatStatus(status: Status, detail: boolean, color: boolean): string {
   const { target } = status;
-  const lines = [`${status.branch ?? "(detached HEAD)"} -> ${target.remote}/${target.branch}`];
+  const header = clean(`${status.branch ?? "(detached HEAD)"} → ${target.remote}/${target.branch}`);
+  const stackLabels = status.stacks.map(
+    (stack) =>
+      `stack #${stack.number}${stack.open ? "" : " (closed)"}${stack.base === target.branch ? "" : clean(` → ${stack.base}`)}`,
+  );
+  const lines = [detail ? header : [header, ...stackLabels].join(" · ")];
   if (target.sha === null) lines.push("Local only; target comparison uses a cached Git ref.");
   if (target.comparisonStale) {
     lines.push(
@@ -113,31 +147,101 @@ export function formatStatus(status: Status): string {
   } else if (status.needsRebase) {
     lines.push("The local stack is not based on the target tip; it needs rebasing.");
   }
-  for (const stack of status.stacks) {
-    lines.push(
-      `Stack #${stack.number} -> ${stack.base}${stack.open ? "" : " (closed)"}: ${stack.pullRequests.map((number) => `#${number}`).join(", ")}`,
-    );
+  if (detail) {
+    for (const stack of status.stacks) {
+      const members = stack.members.map((pull) => pullUrl(pull) ?? "(PR URL unavailable)");
+      lines.push(
+        `Stack #${stack.number} → ${clean(stack.base)}${stack.open ? "" : " (closed)"}: ${members.join(", ")}`,
+      );
+    }
   }
   if (status.layers.length === 0) {
     lines.push("No local layers.");
   } else {
-    lines.push(
-      "",
-      "LAYER  PR      CI       REVIEW             MERGE          PUBLICATION    SUBJECT",
-      ...status.layers.map(formatLayer),
-    );
+    lines.push("");
+    if (detail) {
+      const shaWidth = Math.max(
+        "COMMIT".length,
+        ...status.layers.map(({ shortSha }) => shortSha.length),
+      );
+      lines.push(
+        `LAYER  CI       REVIEW             MERGE          PUBLICATION    ${"COMMIT".padEnd(shaWidth)} SUBJECT / PR URL`,
+        ...status.layers.map((layer) => formatDetailLayer(layer, shaWidth, color)),
+      );
+    } else {
+      lines.push(
+        ...formatRows(
+          status.layers.map((layer) => ({
+            state: layerSummary(layer),
+            shortSha: layer.shortSha,
+            subject: layer.subject,
+            url: pullUrl(layer.pullRequest),
+          })),
+          color,
+        ),
+      );
+    }
   }
   if (status.missingLayers.length > 0) {
     lines.push("", "Native stack members without a local commit:");
-    for (const pr of status.missingLayers) lines.push(`  #${pr.number} (${pr.state}) ${pr.title}`);
+    for (const pr of status.missingLayers) {
+      const prefix = `  (${pr.state}) `;
+      lines.push(prefix + formatTitle(pr.title, pullUrl(pr), prefix.length));
+    }
   }
-  for (const issue of status.issues) lines.push(`Warning: ${issue.message}`);
-  return lines.map((line) => line.replace(/\p{Cc}/gu, "?")).join("\n");
+  for (const issue of status.issues)
+    lines.push(`Warning: ${clean(statusIssueMessage(issue, pullUrl))}`);
+  return lines.join("\n");
 }
 
-interface StatusIssue {
-  readonly tag: string;
-  readonly message: string;
+type StatusIssue =
+  | { readonly kind: "checks-changed"; readonly pull: PullRequest }
+  | { readonly kind: "head-mismatch"; readonly pull: PullRequest }
+  | { readonly kind: "unstacked"; readonly pull: PullRequest }
+  | { readonly kind: "unstacked-wrong-base"; readonly pull: PullRequest; readonly base: string }
+  | { readonly kind: "multiple-stacks" }
+  | { readonly kind: "wrong-stack-base"; readonly stack: NativeStack; readonly base: string }
+  | { readonly kind: "wrong-stack-order"; readonly stack: NativeStack }
+  | { readonly kind: "missing-layer"; readonly pull: PullRequest }
+  | {
+      readonly kind: "wrong-member-base";
+      readonly stack: NativeStack;
+      readonly pull: PullRequest;
+      readonly expected: string;
+    }
+  | { readonly kind: "membership-mismatch" | "baseline-mismatch"; readonly branch: string };
+
+export function statusIssueMessage(
+  issue: StatusIssue,
+  urlFor?: (pull: PullRequest) => string | null,
+): string {
+  const pr = (pull: PullRequest): string => `PR ${urlFor?.(pull) ?? `#${pull.number}`}`;
+  switch (issue.kind) {
+    case "checks-changed":
+      return `${pr(issue.pull)} changed while reading checks and reviews; retry status.`;
+    case "head-mismatch":
+      return `${pr(issue.pull)} does not match remote head ${issue.pull.head.branch}; retry status.`;
+    case "unstacked":
+      return `${pr(issue.pull)} targets the previous layer but is not in a native stack.`;
+    case "unstacked-wrong-base":
+      return `${pr(issue.pull)} targets ${issue.pull.base}, not ${issue.base}, and has no native stack.`;
+    case "multiple-stacks":
+      return "Local commits match more than one native GitHub stack.";
+    case "wrong-stack-base":
+      return `Stack #${issue.stack.number} targets ${issue.stack.base}, not ${issue.base}.`;
+    case "wrong-stack-order":
+      return `Stack #${issue.stack.number} has a different layer order on GitHub.`;
+    case "missing-layer":
+      return `${pr(issue.pull)} (${issue.pull.head.branch}) has no local layer.`;
+    case "wrong-member-base":
+      return `In stack #${issue.stack.number}, ${pr(issue.pull)} targets ${issue.pull.base}, expected ${issue.expected}.`;
+    case "membership-mismatch":
+      return `Pull request lookup and native stack membership for ${issue.branch} disagree; retry status.`;
+    case "baseline-mismatch":
+      return `${issue.branch} differs from the last confirmed publication.`;
+    default:
+      return assertNever(issue);
+  }
 }
 
 type Publication =
@@ -212,29 +316,17 @@ function inspectOpenPull(
   issues: StatusIssue[],
 ): boolean {
   if (signals === null) {
-    issues.push({
-      tag: "RemoteSnapshotMismatch",
-      message: `PR #${pr.number} changed while reading checks and reviews; retry status.`,
-    });
+    issues.push({ kind: "checks-changed", pull: pr });
   }
   if (remoteSha !== pr.head.sha) {
-    issues.push({
-      tag: "RemoteSnapshotMismatch",
-      message: `PR #${pr.number} does not match remote head ${pr.head.branch}; retry status.`,
-    });
+    issues.push({ kind: "head-mismatch", pull: pr });
     return false;
   }
   if (pr.stackNumber === null && pr.base !== base) {
     issues.push(
       previousId && pr.base === headBranch(previousId)
-        ? {
-            tag: "UnstackedPullRequest",
-            message: `PR #${pr.number} targets the previous layer but is not in a native stack.`,
-          }
-        : {
-            tag: "StackTopologyMismatch",
-            message: `PR #${pr.number} targets ${pr.base}, not ${base}, and has no native stack.`,
-          },
+        ? { kind: "unstacked", pull: pr }
+        : { kind: "unstacked-wrong-base", pull: pr, base },
     );
   }
   return true;
@@ -247,20 +339,17 @@ export function correlate(
   remote: RemoteSnapshot | null,
 ): StackStatus {
   const issues: StatusIssue[] = [];
-  const issue = (tag: string, message: string): void => {
-    issues.push({ tag, message });
-  };
   const missingLayers: PullRequest[] = [];
   const byBranch = new Map<string, LocalLayer>(
     layers.flatMap((layer) => (layer.id ? [[headBranch(layer.id), layer] as const] : [])),
   );
   const membersByBranch = new Map<string, PullRequest>();
   if (remote && remote.stacks.length > 1) {
-    issue("StackTopologyMismatch", "Local commits match more than one native GitHub stack.");
+    issues.push({ kind: "multiple-stacks" });
   }
   for (const stack of remote?.stacks ?? []) {
     if (stack.base !== base) {
-      issue("StackTopologyMismatch", `Stack #${stack.number} targets ${stack.base}, not ${base}.`);
+      issues.push({ kind: "wrong-stack-base", stack, base });
     }
     let lastLocalNumber = 0;
     let expectedBase = stack.base;
@@ -269,27 +358,23 @@ export function correlate(
       const layer = byBranch.get(member.head.branch);
       if (layer) {
         if (layer.number <= lastLocalNumber) {
-          issue(
-            "StackTopologyMismatch",
-            `Stack #${stack.number} has a different layer order on GitHub.`,
-          );
+          issues.push({ kind: "wrong-stack-order", stack });
         }
         lastLocalNumber = layer.number;
       } else {
         missingLayers.push(member);
         if (member.state !== "merged") {
-          issue(
-            "PublishedCommitMissing",
-            `PR #${member.number} (${member.head.branch}) has no local layer.`,
-          );
+          issues.push({ kind: "missing-layer", pull: member });
         }
       }
       if (member.state === "open") {
         if (member.base !== expectedBase) {
-          issue(
-            "StackTopologyMismatch",
-            `In stack #${stack.number}, PR #${member.number} targets ${member.base}, expected ${expectedBase}.`,
-          );
+          issues.push({
+            kind: "wrong-member-base",
+            stack,
+            pull: member,
+            expected: expectedBase,
+          });
         }
         expectedBase = member.head.branch;
       }
@@ -315,20 +400,14 @@ export function correlate(
     const signals = pullRequest ? remote?.signals.get(pullRequest.number) : undefined;
     const membershipMismatch = disagreesWithMembership(pull, member);
     if (membershipMismatch) {
-      issue(
-        "RemoteSnapshotMismatch",
-        `Pull request lookup and native stack membership for ${branch} disagree; retry status.`,
-      );
+      issues.push({ kind: "membership-mismatch", branch });
     }
     const inconsistent =
       membershipMismatch ||
       (pullRequest?.state === "open" &&
         !inspectOpenPull(pullRequest, remoteSha, signals, base, layers[index - 1]?.id, issues));
     if (baselineMismatch(remote, publishedSha, remoteSha, pullRequest)) {
-      issue(
-        "PublicationBaselineMismatch",
-        `${branch} differs from the last confirmed publication.`,
-      );
+      issues.push({ kind: "baseline-mismatch", branch });
     }
     return {
       ...layer,

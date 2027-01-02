@@ -1,8 +1,16 @@
-import { Cause, Effect, Exit, Stdio, Stream } from "effect";
+import { Cause, Context, Effect, Exit, Stdio, Stream } from "effect";
 import type { PlatformError } from "effect";
 import { ChildProcess, ChildProcessSpawner } from "effect/process";
 
 import { logEvent } from "../../lib/execution-log.ts";
+import { SubprocessFailed } from "./errors.ts";
+
+export const StreamSubprocessStderr = Context.Reference<boolean>(
+  "mb-stack/StreamSubprocessStderr",
+  {
+    defaultValue: () => true,
+  },
+);
 
 export type SubprocessEnvironment = ChildProcessSpawner.ChildProcessSpawner | Stdio.Stdio;
 export type SubprocessEffect<A, E = Error | PlatformError.PlatformError> = Effect.Effect<
@@ -19,17 +27,39 @@ export function readCommand(
   options?: { readonly env?: Record<string, string>; readonly input?: string },
 ): SubprocessEffect<string | null> {
   return commandResult(executable, args, cwd, options, missingExit).pipe(
-    Effect.flatMap(({ stdout, stderr, code }) => {
-      if (code === 0) return Effect.succeed(stdout);
-      if (code === missingExit) return Effect.succeed(null);
-      const diagnostic = stderr.trim();
-      return Effect.fail(
-        new Error(
-          `${executable} ${args[0]} failed (${code})${diagnostic ? `: ${diagnostic}` : ""}`,
-        ),
-      );
+    Effect.flatMap((result) => {
+      if (result.code === 0) return Effect.succeed(result.stdout);
+      if (result.code === missingExit) return Effect.succeed(null);
+      return Effect.fail(subprocessFailure(executable, args, result));
     }),
   );
+}
+
+interface CommandResult {
+  readonly stdout: string;
+  readonly stderr: string;
+  readonly code: number;
+  readonly streamed: boolean;
+}
+
+export function subprocessFailure(
+  executable: "git" | "gh",
+  args: readonly string[],
+  result: CommandResult,
+  cause?: unknown,
+): SubprocessFailed {
+  const summary = `${executable} ${args[0]} failed (${result.code})`;
+  const stderr = result.stderr.trim();
+  return new SubprocessFailed({
+    message: stderr ? `${summary}: ${stderr}` : summary,
+    summary,
+    executable,
+    args,
+    exitCode: result.code,
+    stderr,
+    streamed: result.streamed,
+    cause,
+  });
 }
 
 export function commandResult(
@@ -38,10 +68,11 @@ export function commandResult(
   cwd: string,
   options?: { readonly env?: Record<string, string>; readonly input?: string },
   missingExit?: number,
-): SubprocessEffect<{ stdout: string; stderr: string; code: number }> {
+): SubprocessEffect<CommandResult> {
   return Effect.gen(function* () {
     const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
     const stdio = yield* Stdio.Stdio;
+    const streamed = yield* StreamSubprocessStderr;
     const start = performance.now();
     yield* logEvent("subprocess_started");
     return yield* Effect.gen(function* () {
@@ -72,7 +103,9 @@ export function commandResult(
           ),
           child.stderr.pipe(
             Stream.tap((chunk) =>
-              Stream.run(Stream.make(chunk), stdio.stderr({ endOnDone: false })),
+              streamed
+                ? Stream.run(Stream.make(chunk), stdio.stderr({ endOnDone: false }))
+                : Effect.void,
             ),
             Stream.decodeText(),
             Stream.tap((chunk) => logEvent("subprocess_stderr", { stderr: chunk })),
@@ -84,7 +117,7 @@ export function commandResult(
         ],
         { concurrency: "unbounded" },
       );
-      return { stdout, stderr, code: yield* child.exitCode };
+      return { stdout, stderr, code: yield* child.exitCode, streamed };
     }).pipe(
       Effect.scoped,
       Effect.onExit((exit) =>
