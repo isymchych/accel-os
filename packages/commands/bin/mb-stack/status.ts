@@ -182,9 +182,12 @@ export function formatStatus(status: Status, detail: boolean, color: boolean): s
       );
     }
   }
-  if (status.missingLayers.length > 0) {
+  const missingLayers = detail
+    ? status.missingLayers
+    : status.missingLayers.filter((pr) => pr.state !== "merged");
+  if (missingLayers.length > 0) {
     lines.push("", "Native stack members without a local commit:");
-    for (const pr of status.missingLayers) {
+    for (const pr of missingLayers) {
       const prefix = `  (${pr.state}) `;
       lines.push(prefix + formatTitle(pr.title, pullUrl(pr), prefix.length));
     }

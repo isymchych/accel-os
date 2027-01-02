@@ -6,7 +6,7 @@ import { logEvent } from "../../lib/execution-log.ts";
 import { readDestination } from "./destination.ts";
 import type { Destination, TargetOptions } from "./destination.ts";
 import { isStackError, StackRejection, UpdateFailed } from "./errors.ts";
-import { currentBranch, createGitClient, inspectHistory, replay, requireClean } from "./git.ts";
+import { currentBranch, createGitClient, inspectHistory, replay } from "./git.ts";
 import type { GitClient, LocalHistory } from "./git.ts";
 import type { SubprocessEffect } from "./process.ts";
 import { readTracking, requireObject, verifyMergedHistory } from "./publication-git.ts";
@@ -32,6 +32,7 @@ import { headBranch, StackIdSchema } from "./stack.ts";
 import type { CommitSha, LocalLayer, RemoteSnapshot, StackId } from "./stack.ts";
 import { correlate } from "./status.ts";
 import type { StackStatus, StatusLayer } from "./status.ts";
+import { hasStashableChanges, withUpdateStash } from "./update-stash.ts";
 
 export interface UpdateOptions extends TargetOptions {
   readonly count: number | null;
@@ -201,7 +202,7 @@ interface PreparedUpdate {
 function prepareUpdate(cwd: string, options: UpdateOptions): SubprocessEffect<PreparedUpdate> {
   return Effect.gen(function* () {
     const { remote, dryRun, count, nr } = options;
-    yield* requireClean(createGitClient(cwd));
+    yield* hasStashableChanges(createGitClient(cwd));
     const destination = yield* readDestination(cwd, options, true);
     const { git, localBranch, repo, base, target, intents } = destination;
     yield* logEvent("update_requested", { ...options, cwd, localBranch, repo, base, target });
@@ -254,14 +255,12 @@ function preparePublication(
   return Effect.gen(function* () {
     const { git, localBranch, remote, base, target, intents } = destination;
     yield* verifyLocalHead(git, localBranch, history);
-    const rewritten = yield* rewriteLocal(
-      git,
-      history,
-      preview,
-      target,
-      `${remote}/${base}`,
-      progress,
-    );
+    const rewrite = rewriteLocal(git, history, preview, target, `${remote}/${base}`, progress);
+    const needsRewrite =
+      preview.rebase || preview.merged.length > 0 || preview.assignIds.length > 0;
+    const rewritten = yield* needsRewrite
+      ? withUpdateStash(git, localBranch, progress, rewrite)
+      : rewrite;
     const ids = publicationIds(rewritten.layers, intents);
     const tracking = yield* readTracking(git, ids, intents);
     const ready = yield* readPublicationSnapshot(destination, ids).pipe(

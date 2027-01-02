@@ -326,9 +326,10 @@ test("remote status correlates mixed publication, PR signals and native stack me
       "u",
     ),
   );
+  assert.doesNotMatch(human.stdout, /\/pull\/99\b/u);
   assert.match(
     human.stdout,
-    /\(merged\)[^\n]*\n +https:\/\/github\.com\/octocat\/project\/pull\/99/u,
+    /\(open\)[^\n]*\n +https:\/\/github\.com\/octocat\/project\/pull\/103/u,
   );
   assert.match(
     human.stdout,
@@ -337,6 +338,10 @@ test("remote status correlates mixed publication, PR signals and native stack me
   assert.doesNotMatch(human.stdout, /#(?:99|101|102|103)\b/u);
   const detail = f.run("st", "--detail");
   assert.equal(detail.status, 0, detail.stderr);
+  assert.match(
+    detail.stdout,
+    /\(merged\)[^\n]*\n +https:\/\/github\.com\/octocat\/project\/pull\/99/u,
+  );
   assert.match(
     detail.stdout,
     new RegExp(

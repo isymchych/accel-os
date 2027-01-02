@@ -36,7 +36,8 @@ export type RejectionCode =
   | "TargetUnavailable"
   | "TargetUnknown"
   | "UnbornHead"
-  | "UnsupportedRemote";
+  | "UnsupportedRemote"
+  | "UpdateStashFailed";
 
 interface ErrorDetails {
   readonly message: string;

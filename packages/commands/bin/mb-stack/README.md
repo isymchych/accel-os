@@ -58,10 +58,10 @@ The examples set the information order and visual emphasis, not exact spacing or
   only. Its receipt distinguishes new tracking from existing tracking; it never suggests that
   adoption publishes anything.
 - **Keep details available without making them the default.** `st --detail` shows the separate
-  signals; both views keep warnings, stale comparisons, and missing local layers visible.
-  `up --verbose` shows operational steps and streams subprocess diagnostics. Keep routine chatter
-  out of the default receipt, but show useful diagnostics and partial progress on failure. Follow
-  the repository's
+  signals; both views keep warnings, stale comparisons, and missing non-merged layers visible.
+  Merged PRs with no local layer appear only in `--detail` and `--json`. `up --verbose` shows
+  operational steps and streams subprocess diagnostics. Keep routine chatter out of the default
+  receipt, but show useful diagnostics and partial progress on failure. Follow the repository's
   [CLI and logging guidance](../../../../AGENTS.md#repository-scripts-and-node-commands).
 - **Show a spinner for slow interactive operations.** Give the user a sign that the command is still
   working rather than leaving the terminal silent. Clear the spinner on completion, failure, or

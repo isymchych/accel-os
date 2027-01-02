@@ -296,13 +296,15 @@ exec "$TEST_GIT" "$@"
   return { cwd, env, base, git, remote, commit, run, success, failure, state, save, gitState };
 }
 
-test("update reports a dirty working tree without publishing", (t) => {
+test("update refuses mixed staged and unstaged changes without touching either", (t) => {
   const f = fixture(t);
   f.commit("one", "one\n", "first");
+  writeFileSync(path.join(f.cwd, "base"), "staged edit\n");
+  f.git("add", "base");
   writeFileSync(path.join(f.cwd, "one"), "uncommitted\n");
-  const refused = f.run("up");
-  assert.equal(refused.status, 1, refused.stderr);
-  assert.equal(refused.stderr.trim(), "Commit or set aside tracked changes first.");
+  const before = f.gitState();
+  f.failure("DirtyWorkingTree", "up");
+  assert.deepEqual(f.gitState(), before);
   assert.deepEqual(f.state().writes, []);
 });
 
@@ -312,6 +314,13 @@ test("preview is read-only; publication assigns IDs, obeys WIP, and retries with
   f.commit("two", "two\n", "second");
   f.commit("three", "three\n", "WIP: third");
   f.commit("four", "four\n", "fourth");
+  writeFileSync(path.join(f.cwd, "base"), "earlier stash\n");
+  f.git("stash", "push", "-m", "earlier stash");
+  const stashes = f.git("stash", "list");
+  writeFileSync(path.join(f.cwd, "one"), "uncommitted\n");
+  f.git("add", "one");
+  writeFileSync(path.join(f.cwd, "untracked"), "untracked\n");
+  const staged = f.git("diff", "--cached");
   const prior = f.gitState();
   const preview = f.success("up", "--dry-run");
   assert.match(preview, /ASSIGN .*1, 2/u);
@@ -324,6 +333,10 @@ test("preview is read-only; publication assigns IDs, obeys WIP, and retries with
     dryRun: false,
     target: { branch: "topic" },
   });
+  assert.equal(f.git("diff", "--cached"), staged);
+  assert.equal(f.git("diff"), "");
+  assert.equal(f.git("stash", "list"), stashes);
+  assert.equal(readFileSync(path.join(f.cwd, "untracked"), "utf8"), "untracked\n");
   const ids = f
     .git(
       "log",
@@ -544,7 +557,12 @@ test("fetches an unavailable target only on real update; --nr skips the ordinary
   f.success("up", "--nr");
   assert.equal(f.git("rev-parse", "HEAD^"), f.base);
   assert.deepEqual(f.state().writes, ["/pulls"]);
+  writeFileSync(path.join(f.cwd, "topic"), "unstaged edit\n");
+  const unstaged = f.git("diff");
   f.success("up");
+  assert.equal(f.git("diff"), unstaged);
+  assert.equal(f.git("diff", "--cached"), "");
+  assert.equal(f.git("stash", "list"), "");
   assert.equal(f.git("rev-parse", "HEAD^"), target);
   assert.equal(f.remote("rev-parse", "refs/heads/mb-stack/alpha"), f.git("rev-parse", "HEAD"));
   assert.deepEqual(f.state().writes, ["/pulls"]);
