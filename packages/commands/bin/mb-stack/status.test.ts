@@ -206,14 +206,13 @@ test("local status reads real Git history oldest-first internally, omits prose I
   assert.deepEqual(f.gitState(), before);
 });
 
-test("rejects duplicate, empty and SPR trailers and merge commits without GitHub reads", (t) => {
+test("rejects duplicate and empty Stack-Id trailers and merge commits without GitHub reads", (t) => {
   const f = fixture(t);
   const bottom = f.commit("first", "Stack-Id: same");
   const cases = [
     ["Stack-Id: same", "DuplicateStackId"],
     ["Stack-Id: one\nStack-Id: two", "DuplicateStackId"],
     ["Stack-Id:", "InvalidStackId"],
-    ["commit-id: abcdef01", "SprManagedHistory"],
   ] as const;
   const check = (expected: string): void => {
     const result = f.run("status", "--local", "--json");

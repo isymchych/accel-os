@@ -2,8 +2,8 @@
 name: stacked-prs
 description:
   Use when splitting work into stacked GitHub PRs, preparing a branch for incremental review,
-  publishing or merging all or part of a stack, or addressing feedback on a PR in a stack. Covers
-  mb-stack, not git-spr migration.
+  publishing or merging all or part of a stack, or addressing feedback on a PR in a stack with
+  mb-stack.
 ---
 
 # Stacked pull requests
@@ -28,8 +28,7 @@ rationale. Later updates preserve edits made to the title and description on Git
 Run `mb-stack status --json`; add `--local` if GitHub access is unavailable. Confirm the repository,
 target and layer numbers before acting. Layer 1 is the bottom even though status lists newest first.
 Check publication state separately from checks and review, which apply to the published head. Use
-the same `--base` and `--remote` overrides throughout when the destination is not the default. If
-the work is managed by `git-spr`, keep using SPR. Do not adopt or republish it with `mb-stack`.
+the same `--base` and `--remote` overrides throughout when the destination is not the default.
 
 ## Address review feedback
 

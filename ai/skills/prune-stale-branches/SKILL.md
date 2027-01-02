@@ -3,8 +3,7 @@ name: prune-stale-branches
 description:
   Prune stale GitHub remote branches in the current repo using a safe dry-run-first workflow. Use
   when asked to delete old branches, clean up stale remote branches, or identify branches older than
-  3 weeks; for `spr/*`, prune only when linked PR is closed/merged, and for other branches prune
-  only when not ahead of the main branch.
+  3 weeks and not ahead of the main branch.
 disable-model-invocation: true
 ---
 
@@ -67,10 +66,8 @@ Use this skill to safely prune stale remote branches via:
 - Fetches and prunes `origin` references.
 - Scans all branch refs using GitHub GraphQL pagination.
 - Builds a full candidate set first, then prints the complete list before any deletion.
-- For `spr/*`: keep only branches with PR status closed or merged (no staleness check).
-- For non-`spr/*`: require last push older than 3 weeks and not ahead of `origin/<main>`.
-- Deletes only branches that satisfy the applicable rule above.
-- If PR lookup fails or no PR exists for `spr/*`, skip the branch and report the reason.
+- Deletes only branches whose last push is older than 3 weeks and that are not ahead of
+  `origin/<main>`.
 
 ## Output Contract
 

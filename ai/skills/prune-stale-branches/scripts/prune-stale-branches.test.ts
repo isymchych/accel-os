@@ -35,13 +35,6 @@ switch (args[0]) {
 const args = process.argv.slice(2);
 if (args[0] === "repo") {
   console.log("owner/repo");
-} else if (args.includes("branch=spr/open")) {
-  console.log(JSON.stringify({ data: { repository: { pullRequests: {
-    nodes: [{ state: "OPEN", closedAt: null, mergedAt: null, headRepositoryOwner: { login: "owner" } }],
-    pageInfo: { hasNextPage: false, endCursor: null },
-  } } } }));
-} else if (args.includes("branch=spr/unknown")) {
-  console.log('{"data":null}');
 } else if (args.includes("cursor=next") && process.env.BAD_PAGE === "true") {
   console.log('{"data":null}');
 } else {
@@ -51,9 +44,6 @@ if (args[0] === "repo") {
     name,
     target: { pushedDate: "2000-01-01T00:00:00Z", oid: "ignored" },
   }));
-  if (!secondPage) {
-    nodes.push({ name: "spr/open", target: null }, { name: "spr/unknown", target: null });
-  }
   console.log(JSON.stringify({ data: { repository: { refs: {
     nodes, pageInfo: { hasNextPage: !secondPage, endCursor: secondPage ? null : "next" },
   } } } }));
@@ -80,11 +70,6 @@ if (args[0] === "repo") {
   );
   assert.match(dryRun.stdout, /Skipped: old-ahead \([^\n]*reason ahead_of_main\)/u);
   assert.match(dryRun.stdout, /Skipped: trunk \([^\n]*reason main_branch\)/u);
-  assert.match(dryRun.stdout, /Skipped: spr\/open \(last push unknown, reason spr_pr_open\)/u);
-  assert.match(
-    dryRun.stdout,
-    /Skipped: spr\/unknown \(last push unknown, reason pr_lookup_failed\)/u,
-  );
   assert.equal(await readFile(pushes, "utf8"), "");
 
   for (const args of [[], ["--confirm-delete", "wrong"]]) {

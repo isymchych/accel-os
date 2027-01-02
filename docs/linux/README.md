@@ -152,7 +152,6 @@ needed.
 
 ### Development tools
 
-- Install `git-spr` manually from its upstream repository.
 - Install npm-only language servers needed by Emacs:
 
   ```bash

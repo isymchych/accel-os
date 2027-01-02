@@ -234,7 +234,7 @@ export function inspectHistory(git: GitClient, baseSha: CommitSha): SubprocessEf
       "-z",
       "--reverse",
       "--topo-order",
-      "--format=%H%x00%P%x00%s%x00%(trailers:key=Stack-Id,unfold,separator=%x1f)%x00%(trailers:key=commit-id,unfold)%x00%h",
+      "--format=%H%x00%P%x00%s%x00%(trailers:key=Stack-Id,unfold,separator=%x1f)%x00%h",
       `${baseSha}..${head}`,
       "--",
     ]);
@@ -254,30 +254,28 @@ interface HistoryCommit {
   readonly parents: readonly CommitSha[];
   readonly subject: string;
   readonly stackIds: readonly string[];
-  readonly hasSprId: boolean;
 }
 
 function invalidHistory(message: string): StackRejection {
   return new StackRejection({ code: "InvalidGitOutput", message });
 }
 
-// Git emits six NUL-terminated fields per commit in the order requested above.
+// Git emits five NUL-terminated fields per commit in the order requested above.
 function decodeHistory(raw: string): Effect.Effect<readonly HistoryCommit[], StackRejection> {
   return Effect.gen(function* () {
     if (!raw) return [];
     const fields = raw.split("\0");
-    if (fields.pop() !== "" || fields.length % 6 !== 0) {
+    if (fields.pop() !== "" || fields.length % 5 !== 0) {
       return yield* invalidHistory("Git returned an incomplete commit record.");
     }
     const commits: HistoryCommit[] = [];
-    for (let i = 0; i < fields.length; i += 6) {
-      const [sha, parentField, subject, trailers, spr, shortSha] = fields.slice(i, i + 6);
+    for (let i = 0; i < fields.length; i += 5) {
+      const [sha, parentField, subject, trailers, shortSha] = fields.slice(i, i + 5);
       if (
         !isCommitSha(sha) ||
         parentField === undefined ||
         subject === undefined ||
-        trailers === undefined ||
-        spr === undefined
+        trailers === undefined
       ) {
         return yield* invalidHistory("Git returned an invalid commit record.");
       }
@@ -296,7 +294,6 @@ function decodeHistory(raw: string): Effect.Effect<readonly HistoryCommit[], Sta
         stackIds: trailers
           ? trailers.split("\x1f").map((line) => line.replace(/^Stack-Id:\s*/iu, ""))
           : [],
-        hasSprId: spr !== "",
       });
     }
     return commits;
@@ -312,21 +309,13 @@ function readLayers(
     const ids = new Set<StackId>();
     let parent = mergeBase;
     let wip = false;
-    for (const { sha, shortSha, parents, subject, stackIds, hasSprId } of commits) {
+    for (const { sha, shortSha, parents, subject, stackIds } of commits) {
       if (parents.length !== 1 || parents[0] !== parent) {
         return yield* Effect.fail(
           new StackRejection({
             code: "NonLinearHistory",
             message:
               "The local range must be a linear chain of commits from the target's merge base.",
-          }),
-        );
-      }
-      if (hasSprId) {
-        return yield* Effect.fail(
-          new StackRejection({
-            code: "SprManagedHistory",
-            message: `Commit ${sha} has an SPR commit-id trailer. Continue using SPR for this stack.`,
           }),
         );
       }

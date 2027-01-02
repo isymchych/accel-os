@@ -43,35 +43,9 @@ const refsResponseSchema = Schema.Struct({
   }),
 });
 
-const pullRequestSchema = Schema.Struct({
-  state: Schema.String,
-  mergedAt: nullableStringSchema,
-  closedAt: nullableStringSchema,
-  headRepositoryOwner: Schema.NullOr(
-    Schema.Struct({
-      login: Schema.String,
-    }),
-  ),
-});
-
-const pullRequestsResponseSchema = Schema.Struct({
-  data: Schema.Struct({
-    repository: Schema.Struct({
-      pullRequests: Schema.Struct({
-        nodes: Schema.Array(pullRequestSchema),
-        pageInfo: pageInfoSchema,
-      }),
-    }),
-  }),
-});
-
 type RefNode = typeof refNodeSchema.Type;
-type PullRequest = typeof pullRequestSchema.Type;
 
 const decodeRefs = Schema.decodeUnknownEffect(Schema.fromJsonString(refsResponseSchema));
-const decodePullRequests = Schema.decodeUnknownEffect(
-  Schema.fromJsonString(pullRequestsResponseSchema),
-);
 
 type BranchDecision =
   | { kind: "candidate"; candidate: Candidate }
@@ -93,27 +67,6 @@ query($owner:String!, $name:String!, $cursor:String) {
             committedDate
             pushedDate
           }
-        }
-      }
-      pageInfo {
-        hasNextPage
-        endCursor
-      }
-    }
-  }
-}
-`;
-
-const SPR_PR_QUERY = `
-query($owner:String!, $name:String!, $branch:String!, $cursor:String) {
-  repository(owner:$owner, name:$name) {
-    pullRequests(headRefName:$branch, states:[OPEN, CLOSED, MERGED], first:100, after:$cursor) {
-      nodes {
-        state
-        mergedAt
-        closedAt
-        headRepositoryOwner {
-          login
         }
       }
       pageInfo {
@@ -174,65 +127,6 @@ function parseDateToEpochMs(value: string): number | null {
   const timestamp = Date.parse(value);
   if (Number.isNaN(timestamp)) return null;
   return timestamp;
-}
-
-const findSprSkipReason = Effect.fnUntraced(function* (
-  owner: string,
-  name: string,
-  branch: string,
-) {
-  const prs: PullRequest[] = [];
-  let cursor = "";
-
-  while (true) {
-    const ghArgs = buildSprPrQueryArgs(owner, name, branch, cursor);
-
-    const response = yield* run("gh", ghArgs, { tolerateFailure: true });
-    if (!response.success) return "pr_lookup_failed";
-
-    const decoded = yield* decodePullRequests(response.stdout).pipe(
-      Effect.orElseSucceed(() => null),
-    );
-    if (decoded === null) return "pr_lookup_failed";
-    const { nodes, pageInfo } = decoded.data.repository.pullRequests;
-
-    prs.push(...nodes);
-    if (!pageInfo.hasNextPage || !pageInfo.endCursor) break;
-    cursor = pageInfo.endCursor;
-  }
-
-  const sameRepoOwnerPrs = prs.filter((pr) => (pr.headRepositoryOwner?.login ?? "") === owner);
-  if (sameRepoOwnerPrs.length === 0) return "spr_no_pr";
-
-  if (sameRepoOwnerPrs.some(isOpenPullRequest)) return "spr_pr_open";
-
-  return "";
-});
-
-function buildSprPrQueryArgs(
-  owner: string,
-  name: string,
-  branch: string,
-  cursor: string,
-): string[] {
-  const args = [
-    "api",
-    "graphql",
-    "-f",
-    `query=${SPR_PR_QUERY}`,
-    "-f",
-    `owner=${owner}`,
-    "-f",
-    `name=${name}`,
-    "-f",
-    `branch=${branch}`,
-  ];
-  if (cursor !== "") args.push("-f", `cursor=${cursor}`);
-  return args;
-}
-
-function isOpenPullRequest(pr: PullRequest): boolean {
-  return pr.state === "OPEN" && (pr.mergedAt ?? "") === "" && (pr.closedAt ?? "") === "";
 }
 
 const aheadCount = Effect.fnUntraced(function* (mainBranch: string, branch: string) {
@@ -305,47 +199,20 @@ const printSkipped = Effect.fnUntraced(function* (skipped: Skipped[]) {
 
 const collectBranchDecision = Effect.fnUntraced(function* (
   node: RefNode,
-  context: { owner: string; name: string; mainBranch: string; thresholdMs: number },
+  mainBranch: string,
+  thresholdMs: number,
 ) {
   const branch = node.name;
   const lastPush = node.target?.pushedDate ?? node.target?.committedDate ?? "";
   if (!branch) return { kind: "ignore" } satisfies BranchDecision;
 
-  if (branch === context.mainBranch) {
+  if (branch === mainBranch) {
     return {
       kind: "skip",
       skipped: { branch, lastPush, reason: "main_branch" },
     } satisfies BranchDecision;
   }
 
-  if (branch.startsWith("spr/")) {
-    const reason = yield* findSprSkipReason(context.owner, context.name, branch);
-    if (reason !== "") {
-      return {
-        kind: "skip",
-        skipped: { branch, lastPush: lastPush || "unknown", reason },
-      } satisfies BranchDecision;
-    }
-    return {
-      kind: "candidate",
-      candidate: { branch, lastPush: lastPush || "unknown" },
-    } satisfies BranchDecision;
-  }
-
-  return yield* collectRegularBranchDecision(
-    branch,
-    lastPush,
-    context.mainBranch,
-    context.thresholdMs,
-  );
-});
-
-const collectRegularBranchDecision = Effect.fnUntraced(function* (
-  branch: string,
-  lastPush: string,
-  mainBranch: string,
-  thresholdMs: number,
-) {
   if (!lastPush) return { kind: "ignore" } satisfies BranchDecision;
 
   const lastPushMs = parseDateToEpochMs(lastPush);
@@ -406,12 +273,7 @@ const command = Command.make(
       const { nodes, pageInfo } = yield* fetchRefsPage(owner, name, cursor);
 
       for (const node of nodes) {
-        const decision = yield* collectBranchDecision(node, {
-          owner,
-          name,
-          mainBranch,
-          thresholdMs,
-        });
+        const decision = yield* collectBranchDecision(node, mainBranch, thresholdMs);
         if (decision.kind === "candidate") candidates.push(decision.candidate);
         if (decision.kind === "skip") skipped.push(decision.skipped);
       }
@@ -440,7 +302,7 @@ const command = Command.make(
   }),
 ).pipe(
   Command.withDescription(
-    'List or delete stale branches not ahead of main and spr/* branches with closed/merged PRs. Requires gh auth and git remote "origin".',
+    'List or delete stale branches not ahead of main. Requires gh auth and git remote "origin".',
   ),
 );
 

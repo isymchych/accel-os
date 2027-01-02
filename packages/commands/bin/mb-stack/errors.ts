@@ -30,7 +30,6 @@ export type RejectionCode =
   | "RebaseFailed"
   | "RemoteDestinationMismatch"
   | "RemoteDiverged"
-  | "SprManagedHistory"
   | "StackTopologyMismatch"
   | "TargetMoved"
   | "TargetUnavailable"
